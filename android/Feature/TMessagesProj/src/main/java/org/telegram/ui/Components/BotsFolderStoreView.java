@@ -64,6 +64,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         /** Open bot chat (short tap). */
         void onOpenBotChat(TLRPC.User bot);
+
+        /** Edit mode changed, so the host can hide the photo and plus buttons. */
+        void onEditingChanged(boolean editing);
     }
 
     private static final int COLUMNS = 4;
@@ -541,6 +544,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         } else {
             removeCallbacks(editMotion);
         }
+        if (callback != null) {
+            callback.onEditingChanged(editingLayout);
+        }
     }
 
     public boolean isEditing() {
@@ -750,6 +756,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private void showShapePicker(String groupId) {
         closeOverlay();
         final String[] selected = {BotsFolderStoreCatalog.shape(groupId, state)};
+        final String[] selectedForm = {BotsFolderStoreCatalog.form(groupId, state)};
         ArrayList<TLRPC.User> preview = new ArrayList<>();
         for (TLRPC.User user : adapter.apps) {
             if (groupId.equals(BotsFolderStoreCatalog.groupId(user, state)) && preview.size() < 9) {
@@ -763,8 +770,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         LinearLayout sheet = new LinearLayout(context);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setBackground(glassDrawable(28));
-        sheet.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(18));
+        GradientDrawable sheetBg = new GradientDrawable();
+        sheetBg.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+        sheetBg.setCornerRadii(new float[]{
+                AndroidUtilities.dp(28), AndroidUtilities.dp(28),
+                AndroidUtilities.dp(28), AndroidUtilities.dp(28),
+                0, 0, 0, 0
+        });
+        sheet.setBackground(sheetBg);
+        sheet.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(24));
         sheet.setClickable(true);
 
         FrameLayout header = new FrameLayout(context);
@@ -826,9 +840,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         sizes.setGravity(Gravity.CENTER);
         String[] shapeIds = {"compact", "large", "xxl"};
         String[] shapeNames = {"Обычный", "Увеличенный", "XXL"};
-        TextView[] sizeButtons = new TextView[3];
+        SizeChoiceView[] sizeButtons = new SizeChoiceView[3];
+        String[] formIds = {"rounded", "circle", "squircle"};
+        String[] formNames = {"Скругление", "Круг", "Суперэллипс"};
+        TextView[] formButtons = new TextView[3];
         Runnable refreshPreview = () -> {
-            previewFolder.setGroup(name.getText().toString(), preview, 0, selected[0]);
+            previewFolder.setGroup(name.getText().toString(), preview, 0, selected[0], selectedForm[0]);
             int previewWidth = "xxl".equals(selected[0]) ? AndroidUtilities.dp(168) : "large".equals(selected[0]) ? AndroidUtilities.dp(132) : AndroidUtilities.dp(84);
             int previewHeight = "xxl".equals(selected[0]) ? AndroidUtilities.dp(150) : "large".equals(selected[0]) ? AndroidUtilities.dp(140) : AndroidUtilities.dp(108);
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewFolder.getLayoutParams();
@@ -837,46 +854,73 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             lp.gravity = Gravity.CENTER;
             previewFolder.setLayoutParams(lp);
             for (int i = 0; i < sizeButtons.length; i++) {
-                boolean on = shapeIds[i].equals(selected[0]);
-                sizeButtons[i].setTextColor(on ? Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider) : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                sizeButtons[i].setChoice(shapeIds[i], shapeNames[i], shapeIds[i].equals(selected[0]));
+            }
+            for (int i = 0; i < formButtons.length; i++) {
+                boolean on = formIds[i].equals(selectedForm[0]);
+                formButtons[i].setTextColor(on ? 0xFF2F6BFF : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
                 GradientDrawable chip = new GradientDrawable();
                 chip.setCornerRadius(AndroidUtilities.dp(16));
-                chip.setColor(on ? 0x334EA1FF : 0x14FFFFFF);
-                chip.setStroke(AndroidUtilities.dp(on ? 2 : 1), on ? 0xFF4EA1FF : 0x33FFFFFF);
-                sizeButtons[i].setBackground(chip);
+                chip.setColor(on ? 0x142F6BFF : Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
+                chip.setStroke(AndroidUtilities.dp(on ? 2 : 0), 0xFF2F6BFF);
+                formButtons[i].setBackground(chip);
             }
         };
         for (int i = 0; i < 3; i++) {
             final String shape = shapeIds[i];
-            TextView button = new TextView(context);
-            button.setText(shapeNames[i]);
-            button.setGravity(Gravity.CENTER);
-            button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            button.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(16), AndroidUtilities.dp(6), AndroidUtilities.dp(16));
+            SizeChoiceView button = new SizeChoiceView(context);
             sizeButtons[i] = button;
             button.setOnClickListener(v -> {
                 selected[0] = shape;
                 refreshPreview.run();
             });
-            LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(118), 1f);
             buttonLp.leftMargin = AndroidUtilities.dp(4);
             buttonLp.rightMargin = AndroidUtilities.dp(4);
             sizes.addView(button, buttonLp);
         }
         sheet.addView(sizes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView formLabel = new TextView(context);
+        formLabel.setText("Форма");
+        formLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        formLabel.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
+        LinearLayout.LayoutParams formLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        formLp.topMargin = AndroidUtilities.dp(16);
+        sheet.addView(formLabel, formLp);
+        LinearLayout forms = new LinearLayout(context);
+        forms.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < 3; i++) {
+            final String form = formIds[i];
+            TextView button = new TextView(context);
+            button.setText(formNames[i]);
+            button.setGravity(Gravity.CENTER);
+            button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            button.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12));
+            formButtons[i] = button;
+            button.setOnClickListener(v -> {
+                selectedForm[0] = form;
+                refreshPreview.run();
+            });
+            LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            buttonLp.leftMargin = AndroidUtilities.dp(4);
+            buttonLp.rightMargin = AndroidUtilities.dp(4);
+            forms.addView(button, buttonLp);
+        }
+        sheet.addView(forms, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         refreshPreview.run();
 
         cancel.setOnClickListener(v -> closeOverlay());
         done.setOnClickListener(v -> {
             state.shapes.put(groupId, selected[0]);
+            state.forms.put(groupId, selectedForm[0]);
             BotsFolderStoreCatalog.setTitle(groupId, name.getText().toString(), state);
             persistAndRefresh();
             closeOverlay();
         });
         root.setOnClickListener(v -> closeOverlay());
 
-        int sheetWidth = Math.min(getWidth() > 0 ? getWidth() - AndroidUtilities.dp(24) : AndroidUtilities.displaySize.x - AndroidUtilities.dp(24), AndroidUtilities.dp(400));
-        root.addView(sheet, new FrameLayout.LayoutParams(sheetWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         overlayView = root;
         addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -1155,12 +1199,108 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (entry.type == Entry.HEADER) {
                 ((SectionHeaderCell) holder.itemView).setTitle(entry.title);
             } else if (entry.type == Entry.GROUP) {
-                ((GroupFolderCell) holder.itemView).setGroup(entry.title, entry.preview, entry.unread, BotsFolderStoreCatalog.shape(entry.groupId, state));
+                ((GroupFolderCell) holder.itemView).setGroup(entry.title, entry.preview, entry.unread, BotsFolderStoreCatalog.shape(entry.groupId, state), BotsFolderStoreCatalog.form(entry.groupId, state));
                 applyEditingVisual(holder.itemView, position, SystemClock.uptimeMillis());
             } else if (entry.user != null) {
                 ((AppIconCell) holder.itemView).setUser(entry.user, unreadForUser(entry.user.id));
                 applyEditingVisual(holder.itemView, position, SystemClock.uptimeMillis());
             }
+        }
+    }
+
+    private class SizeChoiceView extends FrameLayout {
+        private final View diagram;
+        private final TextView label;
+        private String size = "compact";
+        private boolean selected;
+
+        SizeChoiceView(Context context) {
+            super(context);
+            diagram = new View(context) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final RectF rect = new RectF();
+
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    paint.setColor(selected ? 0xFF2F6BFF : 0xFFD0D3D8);
+                    float w = getWidth();
+                    float h = getHeight();
+                    float pad = AndroidUtilities.dp(10);
+                    if ("xxl".equals(size)) {
+                        float gap = AndroidUtilities.dp(4);
+                        float cell = (Math.min(w, h) - pad * 2 - gap * 2) / 3f;
+                        for (int row = 0; row < 3; row++) {
+                            for (int col = 0; col < 3; col++) {
+                                float left = (w - cell * 3 - gap * 2) / 2f + col * (cell + gap);
+                                float top = (h - cell * 3 - gap * 2) / 2f + row * (cell + gap);
+                                rect.set(left, top, left + cell, top + cell);
+                                canvas.drawRoundRect(rect, cell * 0.28f, cell * 0.28f, paint);
+                            }
+                        }
+                    } else if ("large".equals(size)) {
+                        float gap = AndroidUtilities.dp(5);
+                        float cell = (Math.min(w, h) - pad * 2 - gap) / 2f;
+                        float originX = (w - cell * 2 - gap) / 2f;
+                        float originY = (h - cell * 2 - gap) / 2f;
+                        for (int row = 0; row < 2; row++) {
+                            for (int col = 0; col < 2; col++) {
+                                float left = originX + col * (cell + gap);
+                                float top = originY + row * (cell + gap);
+                                if (row == 1 && col == 1) {
+                                    float miniGap = AndroidUtilities.dp(2);
+                                    float mini = (cell - miniGap) / 2f;
+                                    for (int mr = 0; mr < 2; mr++) {
+                                        for (int mc = 0; mc < 2; mc++) {
+                                            rect.set(left + mc * (mini + miniGap), top + mr * (mini + miniGap), left + mc * (mini + miniGap) + mini, top + mr * (mini + miniGap) + mini);
+                                            canvas.drawRoundRect(rect, mini * 0.28f, mini * 0.28f, paint);
+                                        }
+                                    }
+                                } else {
+                                    rect.set(left, top, left + cell, top + cell);
+                                    canvas.drawRoundRect(rect, cell * 0.28f, cell * 0.28f, paint);
+                                }
+                            }
+                        }
+                    } else {
+                        float side = Math.min(w, h) - pad * 2;
+                        float left = (w - side) / 2f;
+                        float top = (h - side) / 2f;
+                        rect.set(left, top, left + side, top + side);
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(AndroidUtilities.dp(2));
+                        canvas.drawRoundRect(rect, side * 0.22f, side * 0.22f, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                        float gap = side * 0.08f;
+                        float cell = (side - gap * 4) / 3f;
+                        for (int row = 0; row < 3; row++) {
+                            for (int col = 0; col < 3; col++) {
+                                float x = left + gap + col * (cell + gap);
+                                float y = top + gap + row * (cell + gap);
+                                rect.set(x, y, x + cell, y + cell);
+                                canvas.drawRoundRect(rect, cell * 0.25f, cell * 0.25f, paint);
+                            }
+                        }
+                    }
+                }
+            };
+            addView(diagram, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(84), Gravity.TOP));
+            label = new TextView(context);
+            label.setGravity(Gravity.CENTER);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            addView(label, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(28), Gravity.BOTTOM));
+        }
+
+        void setChoice(String size, String title, boolean selected) {
+            this.size = size;
+            this.selected = selected;
+            label.setText(title);
+            label.setTextColor(selected ? 0xFF2F6BFF : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(AndroidUtilities.dp(18));
+            bg.setColor(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
+            bg.setStroke(AndroidUtilities.dp(selected ? 2 : 0), 0xFF2F6BFF);
+            setBackground(bg);
+            diagram.invalidate();
         }
     }
 
@@ -1203,6 +1343,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         private final Paint platePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int unreadCount;
         private String shape = "compact";
+        private String form = "rounded";
 
         GroupFolderCell(Context context) {
             super(context);
@@ -1238,10 +1379,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             invalidate();
         }
 
-        void setGroup(String title, ArrayList<TLRPC.User> preview, int unread, String shape) {
+        void setGroup(String title, ArrayList<TLRPC.User> preview, int unread, String shape, String form) {
             applyTheme();
             unreadCount = unread;
             this.shape = shape == null ? "compact" : shape;
+            this.form = form == null ? "rounded" : form;
             nameView.setText(title);
             requestLayout();
             for (int i = 0; i < 9; i++) {
@@ -1287,7 +1429,14 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         @Override
         protected void dispatchDraw(Canvas canvas) {
             plateRect.set(plate.getLeft(), plate.getTop(), plate.getRight(), plate.getBottom());
-            float radius = "compact".equals(shape) ? AndroidUtilities.dp(16) : AndroidUtilities.dp(22);
+            float radius;
+            if ("circle".equals(form)) {
+                radius = plateRect.width() / 2f;
+            } else if ("squircle".equals(form)) {
+                radius = plateRect.width() * 0.32f;
+            } else {
+                radius = "compact".equals(shape) ? AndroidUtilities.dp(16) : AndroidUtilities.dp(22);
+            }
             canvas.drawRoundRect(plateRect, radius, radius, platePaint);
             super.dispatchDraw(canvas);
             if (unreadCount <= 0) {

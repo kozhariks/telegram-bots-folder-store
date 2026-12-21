@@ -674,6 +674,7 @@ public protocol ThemeSettingsController {
 }
 
 private final class ThemeSettingsControllerImpl: ItemListController, ThemeSettingsController {
+    var botsWallpaperPickSession: BotsWallpaperPickSession?
 }
 
 public func themeSettingsController(context: AccountContext, focusOnItemTag: ThemeSettingsEntryTag? = nil) -> ViewController {
@@ -684,7 +685,6 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
     var pushControllerImpl: ((ViewController) -> Void)?
     var presentControllerImpl: ((ViewController, Any?) -> Void)?
     var presentBotsWallpaperPickerImpl: (() -> Void)?
-    var botsWallpaperPickSession: BotsWallpaperPickSession?
     let botsWallpaperRevision = ValuePromise<Int>(0, ignoreRepeated: true)
     let botsWallpaperRevisionValue = Atomic<Int>(value: 0)
     var updateControllersImpl: ((([UIViewController]) -> [UIViewController]) -> Void)?
@@ -1378,7 +1378,10 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         let session = BotsWallpaperPickSession(host: controller, saved: {
             botsWallpaperRevision.set(botsWallpaperRevisionValue.modify { $0 + 1 })
         })
-        botsWallpaperPickSession = session
+        if controller.botsWallpaperPickSession != nil {
+            controller.botsWallpaperPickSession = nil
+        }
+        controller.botsWallpaperPickSession = session
         session.start()
     }
     updateControllersImpl = { [weak controller] f in

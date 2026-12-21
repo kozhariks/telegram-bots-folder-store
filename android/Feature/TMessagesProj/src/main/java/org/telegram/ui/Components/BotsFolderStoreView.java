@@ -106,7 +106,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             @Override
             public int getSpanSize(int position) {
                 Entry entry = adapter.getEntry(position);
-                return entry != null && entry.type == Entry.HEADER ? COLUMNS : 1;
+                if (entry != null && entry.type == Entry.HEADER) {
+                    return COLUMNS;
+                }
+                if (entry != null && entry.type == Entry.GROUP && BotsFolderStoreCatalog.isLarge(entry.groupId, state)) {
+                    return 2;
+                }
+                return 1;
             }
         });
         gridView.setAdapter(adapter);
@@ -124,10 +130,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 return;
             }
             if (entry.type == Entry.GROUP) {
-                openGroupId = entry.groupId;
-                editingLayout = false;
-                adapter.rebuild();
-                updateHeader();
+                if (editingLayout) {
+                    state.shapes.put(entry.groupId, BotsFolderStoreCatalog.isLarge(entry.groupId, state) ? "compact" : "large");
+                    persistAndRefresh();
+                    return;
+                }
+                openGroupOverlay(entry.groupId, view);
                 return;
             }
             if (entry.type != Entry.APP || entry.user == null) {
@@ -136,7 +144,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (editingLayout) {
                 showAppActions(entry.user);
             } else if (callback != null) {
-                callback.onOpenBotChat(entry.user);
+                callback.onOpenBot(entry.user);
             }
         });
         gridView.setOnItemLongClickListener((view, position) -> {
@@ -148,9 +156,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 return false;
             }
             if (callback != null) {
-                callback.onOpenBot(entry.user);
-            } else {
-                MessagesController.getInstance(currentAccount).openApp(entry.user, 0);
+                callback.onOpenBotChat(entry.user);
             }
             return true;
         });
@@ -360,6 +366,61 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         } else {
             backView.setVisibility(empty ? View.GONE : View.VISIBLE);
             titleView.setText(BotsFolderStoreCatalog.title(openGroupId, state));
+        }
+    }
+
+    private void openGroupOverlay(String groupId, View source) {
+        ArrayList<TLRPC.User> members = new ArrayList<>();
+        for (TLRPC.User user : adapter.apps) {
+            if (groupId.equals(BotsFolderStoreCatalog.groupId(user, state))) {
+                members.add(user);
+            }
+        }
+        Context context = dialogContext();
+        FrameLayout root = new FrameLayout(context);
+        root.setBackgroundColor(0x66000000);
+        android.widget.GridLayout grid = new android.widget.GridLayout(context);
+        grid.setColumnCount(4);
+        grid.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+        TextView title = new TextView(context);
+        title.setText(BotsFolderStoreCatalog.title(groupId, state));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setGravity(Gravity.CENTER);
+        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        android.widget.LinearLayout panel = new android.widget.LinearLayout(context);
+        panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+        panel.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 12, 12, 4));
+        for (TLRPC.User user : members) {
+            AppIconCell cell = new AppIconCell(context);
+            cell.setUser(user, unreadForUser(user.id));
+            cell.setOnClickListener(v -> {
+                if (callback != null) {
+                    callback.onOpenBot(user);
+                }
+            });
+            cell.setOnLongClickListener(v -> {
+                if (callback != null) {
+                    callback.onOpenBotChat(user);
+                }
+                return true;
+            });
+            grid.addView(cell, new android.widget.GridLayout.LayoutParams());
+        }
+        panel.addView(grid);
+        root.addView(panel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 16, 16, 16, 16));
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
+        builder.setView(root);
+        AlertDialog dialog = builder.create();
+        root.setOnClickListener(v -> dialog.dismiss());
+        panel.setOnClickListener(v -> {});
+        dialog.show();
+        if (BotsFolderViewHelper.isIphoneFolders() && source != null) {
+            panel.setScaleX(0.2f);
+            panel.setScaleY(0.2f);
+            panel.setAlpha(0.2f);
+            panel.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(280).start();
         }
     }
 

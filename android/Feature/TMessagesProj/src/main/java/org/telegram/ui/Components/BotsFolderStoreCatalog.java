@@ -36,6 +36,8 @@ public final class BotsFolderStoreCatalog {
         public final HashMap<String, String> overrides = new HashMap<>();
         public final ArrayList<Group> customGroups = new ArrayList<>();
         public ArrayList<Long> dock;
+        public final HashMap<String, String> shapes = new HashMap<>();
+        public boolean iphoneFolders = true;
     }
 
     private static final String[][] KEYWORDS = {
@@ -67,6 +69,10 @@ public final class BotsFolderStoreCatalog {
         }
         result.addAll(state.customGroups);
         return result;
+    }
+
+    public static boolean isLarge(String groupId, State state) {
+        return "large".equals(state.shapes.get(groupId));
     }
 
     public static String title(String groupId, State state) {
@@ -158,6 +164,17 @@ public final class BotsFolderStoreCatalog {
                     }
                 }
             }
+            JSONObject shapes = json.optJSONObject("shapes");
+            if (shapes != null) {
+                Iterator<String> shapeKeys = shapes.keys();
+                while (shapeKeys.hasNext()) {
+                    String id = shapeKeys.next();
+                    state.shapes.put(id, shapes.optString(id));
+                }
+            }
+            if (json.has("iphoneFolders")) {
+                state.iphoneFolders = json.optBoolean("iphoneFolders", true);
+            }
             if (json.has("dock") && !json.isNull("dock")) {
                 state.dock = new ArrayList<>();
                 JSONArray dock = json.optJSONArray("dock");
@@ -188,6 +205,12 @@ public final class BotsFolderStoreCatalog {
                 custom.put(item);
             }
             json.put("custom", custom);
+            JSONObject shapes = new JSONObject();
+            for (String id : state.shapes.keySet()) {
+                shapes.put(id, state.shapes.get(id));
+            }
+            json.put("shapes", shapes);
+            json.put("iphoneFolders", state.iphoneFolders);
             if (state.dock != null) {
                 JSONArray dock = new JSONArray();
                 for (Long id : state.dock) {

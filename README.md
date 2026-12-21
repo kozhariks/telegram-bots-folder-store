@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.12/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.12](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.12) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.13/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.13](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.13) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
@@ -38,11 +38,11 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * **Settings → Appearance / Chat settings → Mini App home screen**.
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
-* Android: the search bar stays at the same height when switching folder tabs. Search on this screen finds Mini Apps: **Мои приложения** are the ones already on the home screen, **В магазине** are bots from the Telegram catalog. The first result sits below the folder tabs, and the name is shown once, to the right of the icon. A horizontal swipe leaves search and changes the folder. A vertical pull does not switch folders.
+* Android: the search bar stays at the same height when switching folder tabs. Scrolling the home grid hides the search bar and stories, and pulling down at the top brings them back. Search on this screen finds Mini Apps: **Мои приложения** are the ones already on the home screen, **В магазине** are bots from the Telegram catalog. The first result sits below the folder tabs, and the name is shown once, to the right of the icon. A horizontal swipe leaves search and changes the folder. A vertical pull does not switch folders.
 * Android grouping: hold an icon and drop it on a group. Dropping on another icon or an empty cell moves it within the grid. Long-press an empty spot to edit. In edit mode the search bar hides, apps show a minus badge on the grid and inside an open group, and an app can be dropped onto the bottom dock. On the bots home screen the photo and plus buttons stay hidden, the bottom tab bar hides, and the home grid is visible. A tap on a group opens it so an app can be dragged out onto the desktop. Long-press a group to open the size and shape sheet, titled Изменить группу: live preview, size tiles Обычный / Увеличенный / XXL, and form Скругление / Круг / Суперэллипс. Увеличенный shows three large icons and four small icons, matching the size tile.
 * Android wallpaper chosen for the bots home is separate from the in-chat background and covers the chat list screen, including the header. The gallery marks the wallpaper already chosen. On the wallpaper preview, above Установить обои, a Светлее / Темнее slider lightens or darkens it.
 * An opened group expands from its icon and closes with the same motion. The panel is translucent glass, so the home screen stays visible through it. In edit mode a tap inside the group does not open the app. A long press can reorder apps inside the group, drag one onto the desktop, or drop it on another group.
-* The dock sits above the system gesture area on the bots home screen, and names stay on one line.  
+* The dock sits above the system gesture area on the bots home screen, with a solid fill and the same margin on the sides and bottom. The tab bar and action buttons hide as soon as the switch to this screen starts. Names stay on one line. In edit mode the empty cells follow the same icon positions as the apps.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository

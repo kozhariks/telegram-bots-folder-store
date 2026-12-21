@@ -196,6 +196,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 if (onScrollInvalidate != null) {
                     onScrollInvalidate.run();
                 }
+                if (gridPlaceholder != null) {
+                    gridPlaceholder.invalidate();
+                }
             }
         });
         gridView.setOnItemClickListener((view, position) -> {
@@ -284,7 +287,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             dockCells[i] = cell;
             dockView.addView(cell, new LayoutParams(AndroidUtilities.dp(72), AndroidUtilities.dp(108)));
         }
-        addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 112, Gravity.BOTTOM, 12, 0, 12, 8));
+        addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 112, Gravity.BOTTOM, 12, 0, 12, 12));
         dockHintView = new TextView(context);
         dockHintView.setText("Перетащите приложение в нижнюю панель");
         dockHintView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
@@ -328,17 +331,27 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         // topPadding is the expanded header. scrollYOffset is negative while stories/search collapse,
         // so the grid starts under whatever part of the header is still visible.
         chromeTopPadding = Math.max(0, topPadding + scrollYOffset);
-        chromeBottomPadding = Math.max(bottomPadding, AndroidUtilities.dp(72));
+        chromeBottomPadding = Math.max(0, bottomPadding);
         int left = AndroidUtilities.dp(12);
         int right = AndroidUtilities.dp(12);
         int gridTop = chromeTopPadding + AndroidUtilities.dp(8);
-        int gridBottom = chromeBottomPadding + AndroidUtilities.dp(132);
+        int dockBottom = chromeBottomPadding + AndroidUtilities.dp(12);
+        int gridBottom = dockBottom + AndroidUtilities.dp(124);
         if (dockView.getLayoutParams() instanceof LayoutParams) {
             LayoutParams dockLp = (LayoutParams) dockView.getLayoutParams();
-            int dockBottom = chromeBottomPadding + AndroidUtilities.dp(4);
-            if (dockLp.bottomMargin != dockBottom) {
+            if (dockLp.bottomMargin != dockBottom || dockLp.leftMargin != left || dockLp.rightMargin != right) {
                 dockLp.bottomMargin = dockBottom;
+                dockLp.leftMargin = left;
+                dockLp.rightMargin = right;
                 dockView.setLayoutParams(dockLp);
+            }
+        }
+        if (dockHintView != null && dockHintView.getLayoutParams() instanceof LayoutParams) {
+            LayoutParams hintLp = (LayoutParams) dockHintView.getLayoutParams();
+            int hintBottom = dockBottom + AndroidUtilities.dp(116);
+            if (hintLp.bottomMargin != hintBottom) {
+                hintLp.bottomMargin = hintBottom;
+                dockHintView.setLayoutParams(hintLp);
             }
         }
         if (gridView.getPaddingTop() != gridTop
@@ -418,11 +431,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         backView.setTextColor(accent);
         editView.setTextColor(accent);
         titleView.setTextColor(title);
-        GradientDrawable dockGlass = new GradientDrawable();
-        dockGlass.setCornerRadius(AndroidUtilities.dp(28));
-        int dockBase = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        dockGlass.setColor(Color.argb(168, Color.red(dockBase), Color.green(dockBase), Color.blue(dockBase)));
-        dockView.setBackground(dockGlass);
+        GradientDrawable dockFill = new GradientDrawable();
+        dockFill.setCornerRadius(AndroidUtilities.dp(28));
+        int dockText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        boolean dockDark = Color.red(dockText) + Color.green(dockText) + Color.blue(dockText) > 380;
+        dockFill.setColor(dockDark ? 0xF21C1C1E : 0xF2F2F2F4);
+        dockView.setBackground(dockFill);
         dockView.setVisibility(openGroupId == null ? VISIBLE : GONE);
         applyWallpaper();
         for (int i = 0; i < gridView.getChildCount(); i++) {
@@ -679,10 +693,17 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
     }
 
+    public boolean isDragging() {
+        return homeDragUser != null || extractingUser != null || folderDragUser != null;
+    }
+
     private boolean touchOnHomeIcon(float x, float y) {
         if (gridView.getVisibility() == VISIBLE) {
             View child = gridView.findChildViewUnder(x - gridView.getLeft(), y - gridView.getTop());
-            if (child != null) {
+            if (child instanceof AppIconCell && ((AppIconCell) child).iconContains(x - gridView.getLeft() - child.getX(), y - gridView.getTop() - child.getY())) {
+                return true;
+            }
+            if (child instanceof GroupFolderCell && ((GroupFolderCell) child).plateContains(x - gridView.getLeft() - child.getX(), y - gridView.getTop() - child.getY())) {
                 return true;
             }
         }
@@ -967,7 +988,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return -1;
         }
         int left = gridView.getLeft() + gridView.getPaddingLeft();
-        int top = gridView.getTop() + gridView.getPaddingTop();
+        int top = gridView.getTop() + gridView.getPaddingTop() - gridView.computeVerticalScrollOffset();
         int width = gridView.getWidth() - gridView.getPaddingLeft() - gridView.getPaddingRight();
         if (x < left || y < top || width <= 0) {
             return -1;
@@ -1927,33 +1948,89 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (!editingLayout || gridView.getWidth() == 0) {
                 return;
             }
-            int left = gridView.getLeft() + gridView.getPaddingLeft();
-            int top = gridView.getTop() + gridView.getPaddingTop() - gridView.computeVerticalScrollOffset();
-            int width = gridView.getWidth() - gridView.getPaddingLeft() - gridView.getPaddingRight();
-            int cell = width / COLUMNS;
-            int rowHeight = AndroidUtilities.dp(100);
-            int rows = Math.max(4, (gridView.getHeight() - gridView.getPaddingTop()) / rowHeight + 1);
-            paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(AndroidUtilities.dp(1.5f));
-            for (int row = 0; row < rows; row++) {
-                for (int col = 0; col < COLUMNS; col++) {
-                    int index = row * COLUMNS + col;
-                    float x = left + col * cell + AndroidUtilities.dp(10);
-                    float y = top + row * rowHeight + AndroidUtilities.dp(6);
-                    float side = Math.min(cell - AndroidUtilities.dp(20), AndroidUtilities.dp(64));
-                    rect.set(x, y, x + side, y + side);
-                    boolean hot = index == highlightCell;
-                    paint.setColor(hot ? 0xCCFFFFFF : 0x55FFFFFF);
-                    if (hot) {
-                        paint.setStyle(Paint.Style.FILL);
-                        paint.setColor(0x33FFFFFF);
-                        canvas.drawRoundRect(rect, AndroidUtilities.dp(16), AndroidUtilities.dp(16), paint);
-                        paint.setStyle(Paint.Style.STROKE);
-                        paint.setColor(0xEEFFFFFF);
+            int lowest = gridView.getTop() + gridView.getPaddingTop() - gridView.computeVerticalScrollOffset();
+            for (int i = 0; i < gridView.getChildCount(); i++) {
+                View child = gridView.getChildAt(i);
+                float left;
+                float top;
+                float right;
+                float bottom;
+                float radius;
+                if (child instanceof AppIconCell) {
+                    AppIconCell icon = (AppIconCell) child;
+                    left = gridView.getLeft() + child.getX() + icon.iconLeft();
+                    top = gridView.getTop() + child.getY() + icon.iconTop();
+                    right = left + icon.iconWidth();
+                    bottom = top + icon.iconHeight();
+                    radius = AndroidUtilities.dp(16);
+                } else if (child instanceof GroupFolderCell) {
+                    GroupFolderCell group = (GroupFolderCell) child;
+                    left = gridView.getLeft() + child.getX() + group.plateLeft();
+                    top = gridView.getTop() + child.getY() + group.plateTop();
+                    right = left + group.plateWidth();
+                    bottom = top + group.plateHeight();
+                    radius = group.plateRadius();
+                } else {
+                    continue;
+                }
+                rect.set(left - AndroidUtilities.dp(3), top - AndroidUtilities.dp(3), right + AndroidUtilities.dp(3), bottom + AndroidUtilities.dp(3));
+                drawSlot(canvas, rect, radius + AndroidUtilities.dp(2), false);
+                lowest = Math.max(lowest, Math.round(gridView.getTop() + child.getY() + child.getHeight()));
+            }
+            int gridLeft = gridView.getLeft() + gridView.getPaddingLeft();
+            int width = gridView.getWidth() - gridView.getPaddingLeft() - gridView.getPaddingRight();
+            int cell = Math.max(1, width / COLUMNS);
+            int icon = AndroidUtilities.dp(60);
+            int rowHeight = AndroidUtilities.dp(100);
+            int dockLimit = dockView.getVisibility() == VISIBLE ? dockView.getTop() - AndroidUtilities.dp(8) : getHeight();
+            int lastRowTop = lowest - rowHeight;
+            boolean[] filled = new boolean[COLUMNS];
+            for (int i = 0; i < gridView.getChildCount(); i++) {
+                View child = gridView.getChildAt(i);
+                int childTop = Math.round(gridView.getTop() + child.getY());
+                if (Math.abs(childTop - lastRowTop) > AndroidUtilities.dp(12)) {
+                    continue;
+                }
+                int col = Math.max(0, Math.min(COLUMNS - 1, (int) ((child.getX() + child.getWidth() / 2f - gridView.getPaddingLeft()) / cell)));
+                filled[col] = true;
+                if (child instanceof GroupFolderCell) {
+                    int span = Math.max(1, Math.round(child.getWidth() / (float) cell));
+                    for (int s = 0; s < span && col + s < COLUMNS; s++) {
+                        filled[col + s] = true;
                     }
-                    canvas.drawRoundRect(rect, AndroidUtilities.dp(16), AndroidUtilities.dp(16), paint);
                 }
             }
+            for (int col = 0; col < COLUMNS; col++) {
+                if (filled[col]) {
+                    continue;
+                }
+                float x = gridLeft + col * cell + (cell - icon) / 2f;
+                rect.set(x - AndroidUtilities.dp(3), lastRowTop - AndroidUtilities.dp(3), x + icon + AndroidUtilities.dp(3), lastRowTop + icon + AndroidUtilities.dp(3));
+                drawSlot(canvas, rect, AndroidUtilities.dp(18), cellIndexAt(rect.centerX(), rect.centerY()) == highlightCell);
+            }
+            int rowTop = lowest;
+            int guard = 0;
+            while (rowTop + AndroidUtilities.dp(60) < dockLimit && guard < 8) {
+                for (int col = 0; col < COLUMNS; col++) {
+                    float x = gridLeft + col * cell + (cell - icon) / 2f;
+                    rect.set(x - AndroidUtilities.dp(3), rowTop - AndroidUtilities.dp(3), x + icon + AndroidUtilities.dp(3), rowTop + icon + AndroidUtilities.dp(3));
+                    drawSlot(canvas, rect, AndroidUtilities.dp(18), cellIndexAt(rect.centerX(), rect.centerY()) == highlightCell);
+                }
+                rowTop += rowHeight;
+                guard++;
+            }
+        }
+
+        private void drawSlot(Canvas canvas, RectF slot, float radius, boolean hot) {
+            if (hot) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0x33FFFFFF);
+                canvas.drawRoundRect(slot, radius, radius, paint);
+            }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(hot ? 0xEEFFFFFF : 0x66FFFFFF);
+            canvas.drawRoundRect(slot, radius, radius, paint);
         }
     }
 
@@ -2126,6 +2203,36 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             badgePaint.setColor(Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider));
             badgeTextPaint.setColor(Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider));
             invalidate();
+        }
+
+        boolean plateContains(float x, float y) {
+            return x >= plate.getLeft() && x <= plate.getRight() && y >= plate.getTop() && y <= plate.getBottom();
+        }
+
+        int plateLeft() {
+            return plate.getLeft();
+        }
+
+        int plateTop() {
+            return plate.getTop();
+        }
+
+        int plateWidth() {
+            return plate.getWidth();
+        }
+
+        int plateHeight() {
+            return plate.getHeight();
+        }
+
+        float plateRadius() {
+            if ("circle".equals(form)) {
+                return plate.getWidth() / 2f;
+            }
+            if ("squircle".equals(form)) {
+                return plate.getWidth() * 0.32f;
+            }
+            return "compact".equals(shape) ? AndroidUtilities.dp(16) : AndroidUtilities.dp(22);
         }
 
         void setGroup(String title, ArrayList<TLRPC.User> preview, int unread, String shape, String form) {
@@ -2322,6 +2429,26 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         void hideName() {
             nameView.setVisibility(GONE);
+        }
+
+        boolean iconContains(float x, float y) {
+            return x >= imageView.getLeft() && x <= imageView.getRight() && y >= imageView.getTop() && y <= imageView.getBottom();
+        }
+
+        int iconLeft() {
+            return imageView.getLeft();
+        }
+
+        int iconTop() {
+            return imageView.getTop();
+        }
+
+        int iconWidth() {
+            return imageView.getWidth();
+        }
+
+        int iconHeight() {
+            return imageView.getHeight();
         }
 
         @Override

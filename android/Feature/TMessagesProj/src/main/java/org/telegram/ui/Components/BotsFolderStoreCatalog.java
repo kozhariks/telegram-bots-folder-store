@@ -12,6 +12,7 @@ import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.UUID;
@@ -40,6 +41,8 @@ public final class BotsFolderStoreCatalog {
         public final HashMap<String, String> forms = new HashMap<>();
         public final HashMap<String, String> titles = new HashMap<>();
         public final HashMap<String, ArrayList<Long>> orders = new HashMap<>();
+        public final HashSet<Long> hiddenApps = new HashSet<>();
+        public final HashSet<String> hiddenGroups = new HashSet<>();
         public boolean iphoneFolders = true;
     }
 
@@ -68,10 +71,52 @@ public final class BotsFolderStoreCatalog {
     public static ArrayList<Group> groups(State state) {
         ArrayList<Group> result = new ArrayList<>();
         for (String[] builtIn : BUILT_IN) {
-            result.add(new Group(builtIn[0], builtIn[1], false));
+            if (!state.hiddenGroups.contains(builtIn[0])) {
+                result.add(new Group(builtIn[0], builtIn[1], false));
+            }
         }
-        result.addAll(state.customGroups);
+        for (int i = 0; i < state.customGroups.size(); i++) {
+            Group group = state.customGroups.get(i);
+            if (!state.hiddenGroups.contains(group.id)) {
+                result.add(group);
+            }
+        }
         return result;
+    }
+
+    public static boolean isHiddenApp(long userId, State state) {
+        return state.hiddenApps.contains(userId);
+    }
+
+    public static void hideApp(long userId, State state) {
+        state.hiddenApps.add(userId);
+        state.overrides.remove(String.valueOf(userId));
+        if (state.dock != null) {
+            state.dock.remove(userId);
+        }
+    }
+
+    /** Removes a folder from the home screen and returns its apps to the grid. */
+    public static void dissolveGroup(String groupId, State state) {
+        if (groupId == null) {
+            return;
+        }
+        if (isCustomGroup(groupId, state)) {
+            removeCustomGroup(groupId, state);
+        } else {
+            state.hiddenGroups.add(groupId);
+            state.shapes.remove(groupId);
+            state.forms.remove(groupId);
+            state.titles.remove(groupId);
+            state.orders.remove(groupId);
+        }
+        Iterator<String> keys = state.overrides.keySet().iterator();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (groupId.equals(state.overrides.get(key))) {
+                keys.remove();
+            }
+        }
     }
 
     public static boolean isLarge(String groupId, State state) {
@@ -95,6 +140,9 @@ public final class BotsFolderStoreCatalog {
     }
 
     public static int span(String groupId, State state) {
+        if ("stack".equals(form(groupId, state))) {
+            return 1;
+        }
         String shape = shape(groupId, state);
         if ("xxl".equals(shape)) {
             return 4;
@@ -103,6 +151,19 @@ public final class BotsFolderStoreCatalog {
             return 2;
         }
         return 1;
+    }
+
+    /** Vertical plate height in home-grid cells: 2, 3 or 4. Three apps also take the fourth cell. */
+    public static int stackRows(String groupId, int memberCount, State state) {
+        if (!"stack".equals(form(groupId, state))) {
+            return 1;
+        }
+        String shape = shape(groupId, state);
+        int rows = "xxl".equals(shape) ? 4 : "large".equals(shape) ? 3 : 2;
+        if (memberCount >= 3) {
+            rows = Math.max(rows, 4);
+        }
+        return rows;
     }
 
     public static String title(String groupId, State state) {
@@ -300,6 +361,21 @@ public final class BotsFolderStoreCatalog {
             if (json.has("iphoneFolders")) {
                 state.iphoneFolders = json.optBoolean("iphoneFolders", true);
             }
+            JSONArray hiddenApps = json.optJSONArray("hiddenApps");
+            if (hiddenApps != null) {
+                for (int i = 0; i < hiddenApps.length(); i++) {
+                    state.hiddenApps.add(hiddenApps.optLong(i));
+                }
+            }
+            JSONArray hiddenGroups = json.optJSONArray("hiddenGroups");
+            if (hiddenGroups != null) {
+                for (int i = 0; i < hiddenGroups.length(); i++) {
+                    String id = hiddenGroups.optString(i);
+                    if (!TextUtils.isEmpty(id)) {
+                        state.hiddenGroups.add(id);
+                    }
+                }
+            }
             JSONObject orders = json.optJSONObject("orders");
             if (orders != null) {
                 Iterator<String> orderKeys = orders.keys();
@@ -374,6 +450,16 @@ public final class BotsFolderStoreCatalog {
             }
             json.put("orders", orders);
             json.put("iphoneFolders", state.iphoneFolders);
+            JSONArray hiddenApps = new JSONArray();
+            for (Long id : state.hiddenApps) {
+                hiddenApps.put(id);
+            }
+            json.put("hiddenApps", hiddenApps);
+            JSONArray hiddenGroups = new JSONArray();
+            for (String id : state.hiddenGroups) {
+                hiddenGroups.put(id);
+            }
+            json.put("hiddenGroups", hiddenGroups);
             if (state.dock != null) {
                 JSONArray dock = new JSONArray();
                 for (Long id : state.dock) {

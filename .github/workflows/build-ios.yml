@@ -12,7 +12,7 @@ on:
 # Sideload with your Apple ID (AltStore / Sideloadly) or resign for TestFlight.
 # A queued macOS job can be dropped if no runner is acquired; push again to rebuild.
 # Rebuild requested after the parity IPA job was dropped while waiting for a runner.
-# Rebuild requested after keeping the folder wallpaper picker session on the settings controller.
+# Rebuild requested after the settings picker fix was dropped while waiting for a macOS runner.
 
 env:
   TELEGRAM_IOS_REF: '24638bc69bd083981b178dd1e7f921eebbf7fc46'

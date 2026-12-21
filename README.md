@@ -4,7 +4,7 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 
 * **Tap** an icon → open the Mini App  
 * Android: the folder tab already names the screen, so there is no Apps / Edit header  
-* Android: long-press an empty spot on the home screen to enter edit mode. Icons shake and lift off the plane. Tap an empty spot to leave edit mode  
+* Android: long-press an empty spot on the home screen to enter edit mode. Icons shrink slightly and show a minus badge. Готово or a tap on an empty spot leaves edit mode. Drag an app onto the bottom dock to pin it, and drag a dock app back onto the grid to unpin it  
 * Android: press and hold an icon, then drag it onto a group to move it there, or onto another icon to make a new group  
 * iOS long-press still opens the bot chat  
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  
@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.10/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.10](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.10) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.11/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.11](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.11) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  

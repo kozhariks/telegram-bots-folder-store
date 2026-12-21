@@ -85,6 +85,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private final TextView backView;
     private final TextView titleView;
     private final TextView editView;
+    private final TextView doneView;
+    private final TextView dockHintView;
     private final FrameLayout dockView;
     private final AppIconCell[] dockCells = new AppIconCell[DOCK_LIMIT];
     private final BotsFolderViewHelper.FolderWallpaperView wallpaperView;
@@ -294,6 +296,21 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         editView.setOnClickListener(v -> toggleEdit());
         addView(editView, LayoutHelper.createFrame(64, HEADER_HEIGHT_DP, Gravity.RIGHT | Gravity.TOP, 0, 0, 8, 0));
 
+        doneView = new TextView(context);
+        doneView.setText("Готово");
+        doneView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        doneView.setTypeface(AndroidUtilities.bold());
+        doneView.setGravity(Gravity.CENTER);
+        doneView.setTextColor(0xFFFFFFFF);
+        doneView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(6), AndroidUtilities.dp(14), AndroidUtilities.dp(6));
+        GradientDrawable doneBg = new GradientDrawable();
+        doneBg.setCornerRadius(AndroidUtilities.dp(16));
+        doneBg.setColor(0xFF2A9DFF);
+        doneView.setBackground(doneBg);
+        doneView.setVisibility(GONE);
+        doneView.setOnClickListener(v -> setEditing(false));
+        addView(doneView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 4, 12, 0));
+
         dockView = new FrameLayout(context);
         dockView.setClipChildren(false);
         dockView.setClipToPadding(false);
@@ -304,6 +321,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             dockView.addView(cell, new LayoutParams(AndroidUtilities.dp(72), AndroidUtilities.dp(108)));
         }
         addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 112, Gravity.BOTTOM, 12, 0, 12, 8));
+        dockHintView = new TextView(context);
+        dockHintView.setText("Перетащите приложение в нижнюю панель");
+        dockHintView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        dockHintView.setGravity(Gravity.CENTER);
+        dockHintView.setTextColor(0xEEFFFFFF);
+        dockHintView.setVisibility(GONE);
+        addView(dockHintView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 16, 0, 16, 124));
 
         searchPanel = new FrameLayout(context);
         searchPanel.setVisibility(GONE);
@@ -516,12 +540,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (dockView == null) {
             return;
         }
-        boolean show = openGroupId == null && !adapter.apps.isEmpty() && !searchActive;
+        ArrayList<Long> dock = dockIds();
+        boolean show = openGroupId == null && !searchActive && (!dock.isEmpty() || editingLayout);
         dockView.setVisibility(show ? VISIBLE : GONE);
+        if (dockHintView != null) {
+            dockHintView.setVisibility(show && editingLayout ? VISIBLE : GONE);
+        }
         if (!show) {
             return;
         }
-        ArrayList<Long> dock = dockIds();
         int width = dockView.getWidth() > 0 ? dockView.getWidth() : AndroidUtilities.displaySize.x - AndroidUtilities.dp(24);
         int cell = Math.max(AndroidUtilities.dp(68), (width - AndroidUtilities.dp(16)) / DOCK_LIMIT);
         int gap = Math.max(0, (width - cell * DOCK_LIMIT) / 2);
@@ -536,13 +563,21 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 view.setVisibility(VISIBLE);
                 view.setUser(user, 0);
                 view.setSingleLineName();
+                view.setEditBadge(editingLayout);
                 final TLRPC.User bot = user;
                 view.setOnClickListener(v -> {
+                    if (editingLayout) {
+                        return;
+                    }
                     if (callback != null) {
                         callback.onOpenBot(bot);
                     }
                 });
                 view.setOnLongClickListener(v -> {
+                    if (editingLayout) {
+                        beginExtract(bot);
+                        return true;
+                    }
                     if (callback != null) {
                         callback.onOpenBotChat(bot);
                     }
@@ -556,7 +591,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 lp.gravity = Gravity.LEFT | Gravity.TOP;
                 view.setLayoutParams(lp);
             } else {
-                view.setVisibility(GONE);
+                view.setVisibility(editingLayout ? INVISIBLE : GONE);
             }
         }
     }
@@ -596,12 +631,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         editingLayout = editing;
         applyEditingVisuals();
-        if (editingLayout) {
-            removeCallbacks(editMotion);
-            post(editMotion);
-        } else {
-            removeCallbacks(editMotion);
+        removeCallbacks(editMotion);
+        if (doneView != null) {
+            doneView.setVisibility(editingLayout ? VISIBLE : GONE);
         }
+        layoutDock();
         if (gridPlaceholder != null) {
             gridPlaceholder.setVisibility(editingLayout ? VISIBLE : GONE);
             gridPlaceholder.invalidate();
@@ -652,25 +686,27 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             child.setTranslationY(0f);
             child.setTranslationZ(0f);
             child.setAlpha(1f);
+            if (child instanceof AppIconCell) {
+                ((AppIconCell) child).setEditBadge(false);
+            }
             return;
         }
+        child.setRotation(0f);
+        child.setTranslationY(0f);
         if (child == draggedView) {
-            child.setRotation(0f);
-            child.setScaleX(1.12f);
-            child.setScaleY(1.12f);
-            child.setTranslationY(-AndroidUtilities.dp(10));
+            child.setScaleX(0.92f);
+            child.setScaleY(0.92f);
             child.setTranslationZ(AndroidUtilities.dp(16));
             child.setAlpha(1f);
-            return;
+        } else {
+            child.setScaleX(0.94f);
+            child.setScaleY(0.94f);
+            child.setTranslationZ(0f);
+            child.setAlpha(1f);
         }
-        float phase = (now / 70f) + index * 1.7f;
-        float wobble = (float) Math.sin(phase) * 6.5f;
-        child.setRotation(wobble);
-        child.setScaleX(1.08f);
-        child.setScaleY(1.08f);
-        child.setTranslationY(-AndroidUtilities.dp(8) + (float) Math.cos(phase * 1.3f) * AndroidUtilities.dp(2));
-        child.setTranslationZ(AndroidUtilities.dp(12));
-        child.setAlpha(1f);
+        if (child instanceof AppIconCell) {
+            ((AppIconCell) child).setEditBadge(true);
+        }
     }
 
     private boolean touchOnHomeIcon(float x, float y) {
@@ -721,14 +757,17 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     private void beginExtract(TLRPC.User user) {
         extractingUser = user;
-        closeOverlay(false);
+        if (overlayView != null) {
+            overlayView.animate().alpha(0.35f).setDuration(180).start();
+        }
         setEditing(true);
         extractGhost = new AppIconCell(getContext());
         extractGhost.setUser(user, unreadForUser(user.id));
         int size = AndroidUtilities.dp(72);
         addView(extractGhost, new FrameLayout.LayoutParams(size, AndroidUtilities.dp(96)));
-        extractGhost.setScaleX(1.08f);
-        extractGhost.setScaleY(1.08f);
+        extractGhost.setScaleX(0.92f);
+        extractGhost.setScaleY(0.92f);
+        extractGhost.setEditBadge(true);
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
@@ -764,6 +803,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         getLocationOnScreen(loc);
         float x = rawX - loc[0];
         float y = rawY - loc[1];
+        if (dropOnDock(user, x, y)) {
+            closeOverlay(true);
+            return;
+        }
+        removeFromDock(user.id);
         View target = gridView.findChildViewUnder(x - gridView.getLeft(), y - gridView.getTop());
         if (target != null) {
             int position = gridView.getChildAdapterPosition(target);
@@ -780,6 +824,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 order.add(user.id);
                 BotsFolderStoreCatalog.setOrder(dest.groupId, order, state);
                 persistAndRefresh();
+                closeOverlay(true);
                 return;
             }
             if (dest != null && dest.type == Entry.APP && dest.user != null && dest.user.id != user.id) {
@@ -788,11 +833,53 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 state.overrides.put(String.valueOf(user.id), groupId);
                 state.overrides.put(String.valueOf(dest.user.id), groupId);
                 persistAndRefresh();
+                closeOverlay(true);
                 return;
             }
         }
         state.overrides.put(String.valueOf(user.id), BotsFolderStoreCatalog.HOME);
         persistAndRefresh();
+        closeOverlay(true);
+    }
+
+    private boolean dropOnDock(TLRPC.User user, float x, float y) {
+        if (dockView == null || dockView.getVisibility() != VISIBLE) {
+            return false;
+        }
+        if (x < dockView.getLeft() || x > dockView.getRight() || y < dockView.getTop() || y > dockView.getBottom()) {
+            return false;
+        }
+        pinToDock(user.id);
+        return true;
+    }
+
+    private void pinToDock(long userId) {
+        if (state.dock == null) {
+            state.dock = new ArrayList<>();
+        }
+        if (state.dock.contains(userId)) {
+            persistAndRefresh();
+            return;
+        }
+        if (state.dock.size() >= DOCK_LIMIT) {
+            return;
+        }
+        state.dock.add(userId);
+        persistAndRefresh();
+    }
+
+    private void removeFromDock(long userId) {
+        if (state.dock == null) {
+            return;
+        }
+        state.dock.remove(userId);
+    }
+
+    private boolean isDocked(long userId) {
+        if (state.dock == null) {
+            return false;
+        }
+        return state.dock.contains(userId);
     }
 
     private int cellIndexAt(float x, float y) {
@@ -1428,6 +1515,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             applyEditingVisuals();
             return;
         }
+        float dropX = dragged.getX() + dragged.getWidth() / 2f + gridView.getLeft();
+        float dropY = dragged.getY() + dragged.getHeight() / 2f + gridView.getTop();
+        if (dropOnDock(source.user, dropX, dropY)) {
+            return;
+        }
         View target = childUnder(dragged);
         if (target == null) {
             state.overrides.put(String.valueOf(source.user.id), BotsFolderStoreCatalog.HOME);
@@ -1494,19 +1586,16 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     private ArrayList<Long> dockIds() {
         ArrayList<Long> result = new ArrayList<>();
-        if (state.dock != null) {
-            for (Long id : state.dock) {
-                if (adapter.userById(id) != null) {
-                    result.add(id);
-                }
-                if (result.size() == DOCK_LIMIT) {
-                    break;
-                }
-            }
+        if (state.dock == null) {
             return result;
         }
-        for (int i = 0; i < adapter.apps.size() && result.size() < DOCK_LIMIT; i++) {
-            result.add(adapter.apps.get(i).id);
+        for (Long id : state.dock) {
+            if (adapter.userById(id) != null) {
+                result.add(id);
+            }
+            if (result.size() == DOCK_LIMIT) {
+                break;
+            }
         }
         return result;
     }
@@ -1621,6 +1710,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
                 entries.addAll(groups);
                 for (TLRPC.User user : apps) {
+                    if (isDocked(user.id)) {
+                        continue;
+                    }
                     if (BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(user, state))) {
                         Entry loose = new Entry(Entry.APP);
                         loose.user = user;
@@ -1635,6 +1727,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         private ArrayList<TLRPC.User> members(String groupId) {
             ArrayList<TLRPC.User> result = new ArrayList<>();
             for (TLRPC.User user : apps) {
+                if (isDocked(user.id)) {
+                    continue;
+                }
                 if (groupId.equals(BotsFolderStoreCatalog.groupId(user, state))) {
                     result.add(user);
                 }
@@ -2044,6 +2139,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         private final TextPaint badgeTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF badgeRect = new RectF();
         private int unreadCount;
+        private boolean editBadge;
+        private final Paint editBadgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         AppIconCell(Context context) {
             super(context);
@@ -2076,6 +2173,14 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             invalidate();
         }
 
+        void setEditBadge(boolean show) {
+            if (editBadge == show) {
+                return;
+            }
+            editBadge = show;
+            invalidate();
+        }
+
         void setUnread(int unread) {
             if (unreadCount == unread) {
                 return;
@@ -2105,6 +2210,18 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         @Override
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
+            if (editBadge && imageView.getVisibility() == View.VISIBLE) {
+                editBadgePaint.setColor(0xCCF2F2F2);
+                float radius = AndroidUtilities.dp(7);
+                canvas.drawCircle(imageView.getLeft() + AndroidUtilities.dp(4), imageView.getTop() + AndroidUtilities.dp(4), radius, editBadgePaint);
+                editBadgePaint.setColor(0xFF5C5C5C);
+                editBadgePaint.setStyle(Paint.Style.STROKE);
+                editBadgePaint.setStrokeWidth(AndroidUtilities.dp(1.6f));
+                float cx = imageView.getLeft() + AndroidUtilities.dp(4);
+                float cy = imageView.getTop() + AndroidUtilities.dp(4);
+                canvas.drawLine(cx - AndroidUtilities.dp(3), cy, cx + AndroidUtilities.dp(3), cy, editBadgePaint);
+                editBadgePaint.setStyle(Paint.Style.FILL);
+            }
             if (unreadCount <= 0 || imageView.getVisibility() != View.VISIBLE) {
                 return;
             }

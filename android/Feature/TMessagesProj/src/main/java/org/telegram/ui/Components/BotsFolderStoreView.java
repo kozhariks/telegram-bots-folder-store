@@ -16,10 +16,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -27,6 +29,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -38,8 +41,8 @@ import java.util.HashSet;
 
 /**
  * Home-screen style grid of Mini Apps for a Bots folder.
- * Tap → bot chat; long-press → Mini App.
- * Apps are grouped by purpose. Edit moves an app, pins it to the dock, or creates a group.
+ * Tap opens the Mini App. Long-press drags an icon onto another icon or folder.
+ * The folder tab already names the screen, so this view has no Apps/Edit header.
  */
 public class BotsFolderStoreView extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
 
@@ -67,6 +70,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private final TextView editView;
     private final FrameLayout dockView;
     private final AppIconCell[] dockCells = new AppIconCell[DOCK_LIMIT];
+    private View draggedView;
     private Runnable onScrollInvalidate;
 
     private BotsFolderStoreCatalog.State state;
@@ -103,6 +107,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         gridView.setLayoutManager(layoutManager);
         gridView.setOverScrollMode(OVER_SCROLL_NEVER);
         gridView.setVerticalScrollBarEnabled(false);
+        gridView.setSelectorType(9);
+        gridView.setSelectorDrawableColor(0);
         adapter = new GridAdapter();
         layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
@@ -131,37 +137,57 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (entry == null) {
                 return;
             }
+            if (editingLayout) {
+                return;
+            }
             if (entry.type == Entry.GROUP) {
-                if (editingLayout) {
-                    state.shapes.put(entry.groupId, BotsFolderStoreCatalog.isLarge(entry.groupId, state) ? "compact" : "large");
-                    persistAndRefresh();
-                    return;
-                }
                 openGroupOverlay(entry.groupId, view);
                 return;
             }
             if (entry.type != Entry.APP || entry.user == null) {
                 return;
             }
-            if (editingLayout) {
-                showAppActions(entry.user);
-            } else if (callback != null) {
+            if (callback != null) {
                 callback.onOpenBot(entry.user);
             }
         });
-        gridView.setOnItemLongClickListener((view, position) -> {
-            if (editingLayout) {
+        gridView.setOnItemLongClickListener((view, position) -> false);
+        ItemTouchHelper dragHelper = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
+            @Override
+            public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
                 return false;
             }
-            Entry entry = adapter.getEntry(position);
-            if (entry == null || entry.type != Entry.APP || entry.user == null) {
-                return false;
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
             }
-            if (callback != null) {
-                callback.onOpenBotChat(entry.user);
+
+            @Override
+            public boolean isLongPressDragEnabled() {
+                return true;
             }
-            return true;
+
+            @Override
+            public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
+                super.onSelectedChanged(viewHolder, actionState);
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                    draggedView = viewHolder.itemView;
+                    if (!editingLayout) {
+                        editingLayout = true;
+                        applyEditingVisuals();
+                    }
+                }
+            }
+
+            @Override
+            public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                finishDrag(viewHolder.itemView);
+                draggedView = null;
+                super.clearView(recyclerView, viewHolder);
+            }
         });
+        dragHelper.attachToRecyclerView(gridView);
         addView(gridView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         backView = headerButton(context, "Back");
@@ -194,6 +220,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM, 16, 0, 16, 12));
 
+        titleView.setVisibility(GONE);
+        editView.setVisibility(GONE);
+        backView.setVisibility(GONE);
+
         updateColors();
         updateHeader();
     }
@@ -210,7 +240,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         chromeTopPadding = Math.max(0, topPadding);
         int left = AndroidUtilities.dp(12);
         int right = AndroidUtilities.dp(12);
-        int gridTop = chromeTopPadding + AndroidUtilities.dp(HEADER_HEIGHT_DP);
+        int gridTop = chromeTopPadding + AndroidUtilities.dp(8);
         int gridBottom = Math.max(0, bottomPadding) + AndroidUtilities.dp(112);
         if (gridView.getPaddingTop() != gridTop
                 || gridView.getPaddingBottom() != gridBottom
@@ -416,24 +446,39 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         boolean empty = adapter.apps.isEmpty();
         emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
         gridView.setVisibility(empty ? View.GONE : View.VISIBLE);
-        editView.setVisibility(empty ? View.GONE : View.VISIBLE);
-        titleView.setVisibility(empty ? View.GONE : View.VISIBLE);
-        if (empty) {
-            backView.setVisibility(View.GONE);
-        }
+        editView.setVisibility(View.GONE);
+        titleView.setVisibility(View.GONE);
+        backView.setVisibility(View.GONE);
     }
 
     private void updateHeader() {
         boolean empty = adapter.apps.isEmpty();
-        titleView.setVisibility(empty ? View.GONE : View.VISIBLE);
-        editView.setVisibility(empty ? View.GONE : View.VISIBLE);
-        editView.setText(editingLayout ? "Done" : "Edit");
-        if (openGroupId == null) {
-            backView.setVisibility(View.GONE);
-            titleView.setText(editingLayout ? "Edit Home" : "Apps");
-        } else {
-            backView.setVisibility(empty ? View.GONE : View.VISIBLE);
-            titleView.setText(BotsFolderStoreCatalog.title(openGroupId, state));
+        titleView.setVisibility(View.GONE);
+        editView.setVisibility(View.GONE);
+        backView.setVisibility(View.GONE);
+    }
+
+    public void toggleEditing() {
+        toggleEdit();
+    }
+
+    public void setEditing(boolean editing) {
+        if (editingLayout == editing) {
+            return;
+        }
+        editingLayout = editing;
+        applyEditingVisuals();
+    }
+
+    public boolean isEditing() {
+        return editingLayout;
+    }
+
+    private void applyEditingVisuals() {
+        for (int i = 0; i < gridView.getChildCount(); i++) {
+            View child = gridView.getChildAt(i);
+            child.setRotation(editingLayout ? (i % 2 == 0 ? 1.6f : -1.6f) : 0f);
+            child.setAlpha(editingLayout ? 0.92f : 1f);
         }
     }
 
@@ -498,10 +543,59 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private void toggleEdit() {
         editingLayout = !editingLayout;
         updateHeader();
-        adapter.notifyDataSetChanged();
-        if (editingLayout) {
-            showEditMenu();
+        applyEditingVisuals();
+    }
+
+    private void finishDrag(View dragged) {
+        if (dragged == null || adapter == null) {
+            return;
         }
+        int from = gridView.getChildAdapterPosition(dragged);
+        Entry source = adapter.getEntry(from);
+        if (source == null || source.type != Entry.APP || source.user == null) {
+            applyEditingVisuals();
+            return;
+        }
+        View target = childUnder(dragged);
+        if (target == null) {
+            applyEditingVisuals();
+            return;
+        }
+        int to = gridView.getChildAdapterPosition(target);
+        Entry dest = adapter.getEntry(to);
+        if (dest == null || dest == source) {
+            applyEditingVisuals();
+            return;
+        }
+        if (dest.type == Entry.GROUP && dest.groupId != null) {
+            state.overrides.put(String.valueOf(source.user.id), dest.groupId);
+            persistAndRefresh();
+            return;
+        }
+        if (dest.type == Entry.APP && dest.user != null && dest.user.id != source.user.id) {
+            String groupId = BotsFolderStoreCatalog.newCustomGroupId();
+            state.customGroups.add(new BotsFolderStoreCatalog.Group(groupId, "Folder", true));
+            state.overrides.put(String.valueOf(source.user.id), groupId);
+            state.overrides.put(String.valueOf(dest.user.id), groupId);
+            persistAndRefresh();
+            return;
+        }
+        applyEditingVisuals();
+    }
+
+    private View childUnder(View dragged) {
+        float cx = dragged.getX() + dragged.getWidth() / 2f;
+        float cy = dragged.getY() + dragged.getHeight() / 2f;
+        for (int i = 0; i < gridView.getChildCount(); i++) {
+            View child = gridView.getChildAt(i);
+            if (child == dragged) {
+                continue;
+            }
+            if (cx >= child.getX() && cx <= child.getX() + child.getWidth() && cy >= child.getY() && cy <= child.getY() + child.getHeight()) {
+                return child;
+            }
+        }
+        return null;
     }
 
     private void persistAndRefresh() {
@@ -511,6 +605,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         adapter.rebuild();
         updateHeader();
+        applyEditingVisuals();
     }
 
     private Context dialogContext() {
@@ -522,104 +617,6 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             context = ((ContextWrapper) context).getBaseContext();
         }
         return getContext();
-    }
-
-    private void showEditMenu() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(dialogContext(), resourcesProvider);
-        builder.setTitle("Edit Home");
-        builder.setMessage("Tap an app to move it or pin it to the dock.");
-        builder.setItems(new CharSequence[]{"New Group", "Done"}, (dialog, which) -> {
-            if (which == 0) {
-                promptNewGroup(null);
-            } else {
-                editingLayout = false;
-                updateHeader();
-                adapter.notifyDataSetChanged();
-            }
-        });
-        builder.show();
-    }
-
-    private void showAppActions(TLRPC.User user) {
-        boolean pinned = dockIds().contains(user.id);
-        ArrayList<CharSequence> items = new ArrayList<>();
-        items.add(pinned ? "Remove from Dock" : "Pin to Dock");
-        items.add("Move to Group");
-        items.add("Cancel");
-        AlertDialog.Builder builder = new AlertDialog.Builder(dialogContext(), resourcesProvider);
-        builder.setTitle(UserObject.getUserName(user));
-        builder.setItems(items.toArray(new CharSequence[0]), (dialog, which) -> {
-            if (which == 0) {
-                if (pinned) {
-                    removeFromDock(user.id);
-                } else {
-                    pinToDock(user.id);
-                }
-            } else if (which == 1) {
-                showGroupPicker(user);
-            }
-        });
-        builder.show();
-    }
-
-    private void showGroupPicker(TLRPC.User user) {
-        String current = BotsFolderStoreCatalog.groupId(user, state);
-        ArrayList<BotsFolderStoreCatalog.Group> choices = new ArrayList<>();
-        ArrayList<CharSequence> labels = new ArrayList<>();
-        for (BotsFolderStoreCatalog.Group group : BotsFolderStoreCatalog.groups(state)) {
-            if (!group.id.equals(current)) {
-                choices.add(group);
-                labels.add(group.title);
-            }
-        }
-        labels.add("New Group");
-        boolean overridden = state.overrides.containsKey(String.valueOf(user.id));
-        if (overridden) {
-            labels.add("Use Automatic Group");
-        }
-        labels.add("Cancel");
-        AlertDialog.Builder builder = new AlertDialog.Builder(dialogContext(), resourcesProvider);
-        builder.setTitle("Move to Group");
-        builder.setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> {
-            if (which < choices.size()) {
-                state.overrides.put(String.valueOf(user.id), choices.get(which).id);
-                persistAndRefresh();
-            } else if (which == choices.size()) {
-                promptNewGroup(user);
-            } else if (overridden && which == choices.size() + 1) {
-                state.overrides.remove(String.valueOf(user.id));
-                persistAndRefresh();
-            }
-        });
-        builder.show();
-    }
-
-    private void promptNewGroup(TLRPC.User moving) {
-        Context context = dialogContext();
-        EditText input = new EditText(context);
-        input.setHint("Group name");
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
-        input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint, resourcesProvider));
-        FrameLayout box = new FrameLayout(context);
-        box.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 24, 0, 24, 0));
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
-        builder.setTitle("New Group");
-        builder.setView(box);
-        builder.setNegativeButton("Cancel", null);
-        builder.setPositiveButton("Create", (dialog, which) -> {
-            String title = input.getText() == null ? "" : input.getText().toString().trim();
-            if (TextUtils.isEmpty(title)) {
-                return;
-            }
-            String id = BotsFolderStoreCatalog.newCustomGroupId();
-            state.customGroups.add(new BotsFolderStoreCatalog.Group(id, title, true));
-            if (moving != null) {
-                state.overrides.put(String.valueOf(moving.id), id);
-            }
-            persistAndRefresh();
-        });
-        builder.show();
     }
 
     private ArrayList<Long> dockIds() {
@@ -639,24 +636,6 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             result.add(adapter.apps.get(i).id);
         }
         return result;
-    }
-
-    private void pinToDock(long userId) {
-        ArrayList<Long> dock = new ArrayList<>(dockIds());
-        dock.remove(userId);
-        dock.add(0, userId);
-        while (dock.size() > DOCK_LIMIT) {
-            dock.remove(dock.size() - 1);
-        }
-        state.dock = dock;
-        persistAndRefresh();
-    }
-
-    private void removeFromDock(long userId) {
-        ArrayList<Long> dock = new ArrayList<>(dockIds());
-        dock.remove(userId);
-        state.dock = dock;
-        persistAndRefresh();
     }
 
     private int unreadForUser(long userId) {
@@ -837,9 +816,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 ((SectionHeaderCell) holder.itemView).setTitle(entry.title);
             } else if (entry.type == Entry.GROUP) {
                 ((GroupFolderCell) holder.itemView).setGroup(entry.title, entry.preview, entry.unread);
+                holder.itemView.setAlpha(editingLayout ? 0.92f : 1f);
+                holder.itemView.setRotation(editingLayout ? (position % 2 == 0 ? 1.6f : -1.6f) : 0f);
             } else if (entry.user != null) {
                 ((AppIconCell) holder.itemView).setUser(entry.user, unreadForUser(entry.user.id));
-                holder.itemView.setAlpha(editingLayout ? 0.72f : 1f);
+                holder.itemView.setAlpha(editingLayout ? 0.92f : 1f);
+                holder.itemView.setRotation(editingLayout ? (position % 2 == 0 ? 1.6f : -1.6f) : 0f);
             }
         }
     }

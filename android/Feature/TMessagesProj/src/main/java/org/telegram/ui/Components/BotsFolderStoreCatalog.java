@@ -140,6 +140,40 @@ public final class BotsFolderStoreCatalog {
         return false;
     }
 
+    public static boolean isCustomGroup(String groupId, State state) {
+        if (groupId == null) {
+            return false;
+        }
+        for (int i = 0; i < state.customGroups.size(); i++) {
+            if (groupId.equals(state.customGroups.get(i).id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void removeCustomGroup(String groupId, State state) {
+        if (!isCustomGroup(groupId, state)) {
+            return;
+        }
+        for (int i = state.customGroups.size() - 1; i >= 0; i--) {
+            if (groupId.equals(state.customGroups.get(i).id)) {
+                state.customGroups.remove(i);
+            }
+        }
+        state.shapes.remove(groupId);
+        state.forms.remove(groupId);
+        state.titles.remove(groupId);
+        state.orders.remove(groupId);
+        Iterator<String> keys = state.overrides.keySet().iterator();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (groupId.equals(state.overrides.get(key))) {
+                keys.remove();
+            }
+        }
+    }
+
     public static void sortMembers(String groupId, ArrayList<TLRPC.User> members, State state) {
         ArrayList<Long> order = state.orders.get(groupId);
         if (order == null || order.isEmpty() || members.size() < 2) {

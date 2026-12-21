@@ -99,7 +99,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private var storeResults: [EnginePeer] = []
     private var searchRows: [UIView] = []
 
-    private var editHoldTimer: Timer?
+    private var editHoldTimer: Foundation.Timer?
     private var editHoldPoint = CGPoint.zero
     private var pressStartedEditing = false
     private var dragKey: String?
@@ -755,7 +755,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private func armEditHold(at point: CGPoint) {
         self.editHoldPoint = point
         self.editHoldTimer?.invalidate()
-        self.editHoldTimer = Timer.scheduledTimer(withTimeInterval: Self.editHold, repeats: false) { [weak self] _ in
+        self.editHoldTimer = Foundation.Timer.scheduledTimer(withTimeInterval: Self.editHold, repeats: false) { [weak self] _ in
             self?.setEditing(true)
         }
     }

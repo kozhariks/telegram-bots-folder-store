@@ -245,7 +245,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSourc
             title: members.count == 1 ? (members[0].peer.compactDisplayTitle) : group.title,
             preview: members.prefix(9).map { $0.peer },
             unread: members.reduce(0) { $0 + $1.unread },
-            large: members.count > 1 && BotsFolderStoreCatalog.shape(for: group.id, state: self.state) == "large",
+            large: members.count > 1 && BotsFolderStoreCatalog.shape(for: group.id, state: self.state) != "compact",
             editing: self.editingLayout,
             singleApp: members.count == 1
         )
@@ -272,8 +272,12 @@ public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSourc
         let available = max(1, width - Self.inset * 2 - Self.spacing * (Self.columns - 1))
         let side = floor(available / Self.columns)
         let group = self.visibleGroups()[indexPath.item]
-        if BotsFolderStoreCatalog.shape(for: group.id, state: self.state) == "large" {
-            return CGSize(width: side * 2 + Self.spacing, height: side + 34)
+        let shape = BotsFolderStoreCatalog.shape(for: group.id, state: self.state)
+        if shape == "xxl" {
+            return CGSize(width: side * 4 + Self.spacing * 3, height: side * 2 + 42)
+        }
+        if shape == "large" {
+            return CGSize(width: side * 2 + Self.spacing, height: side * 2 + 36)
         }
         return CGSize(width: side, height: side + 28)
     }
@@ -289,9 +293,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSourc
 
 private final class BotsFolderGroupOverlay: UIView {
     private let dim = UIView()
-    private let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
     private let titleLabel = UILabel()
-    private let grid = UIView()
+    private let grid = UIScrollView()
     private var icons: [BotsFolderIconView] = []
 
     override init(frame: CGRect) {
@@ -300,7 +304,10 @@ private final class BotsFolderGroupOverlay: UIView {
         self.dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dismissOverlay)))
         self.addSubview(self.dim)
         self.panel.clipsToBounds = true
-        self.panel.layer.cornerRadius = 28
+        self.panel.layer.cornerRadius = 32
+        self.panel.layer.cornerCurve = .continuous
+        self.grid.alwaysBounceVertical = true
+        self.grid.showsVerticalScrollIndicator = true
         self.addSubview(self.panel)
         self.titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
         self.titleLabel.textAlignment = .center
@@ -356,7 +363,8 @@ private final class BotsFolderGroupOverlay: UIView {
         self.dim.frame = self.bounds
         let width = min(self.bounds.width - 28, 340)
         let rows = max(1, Int(ceil(Double(self.icons.count) / 4.0)))
-        let height = min(self.bounds.height - 80, CGFloat(72 + rows * 86))
+        let visibleRows = min(rows, 3)
+        let height = min(self.bounds.height - 80, CGFloat(72 + visibleRows * 86))
         self.panel.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         self.panel.center = CGPoint(x: self.bounds.midX, y: self.bounds.midY - 20)
         self.titleLabel.frame = CGRect(x: 16, y: 14, width: width - 32, height: 24)
@@ -367,6 +375,7 @@ private final class BotsFolderGroupOverlay: UIView {
             let row = index / 4
             icon.frame = CGRect(x: CGFloat(column) * (iconW + 6), y: CGFloat(row) * 82, width: iconW, height: 76)
         }
+        self.grid.contentSize = CGSize(width: self.grid.bounds.width, height: CGFloat(rows) * 82)
     }
 }
 

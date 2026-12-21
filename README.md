@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.1/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug, 78 MB)* | [v0.4.1](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.1) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.2/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug, 83 MB)* | [v0.4.2](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.2) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
@@ -38,7 +38,9 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * **Settings → Appearance / Chat settings → Mini App home screen**.
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
-* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil next to the bottom buttons starts and ends edit mode.  
+* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil next to the bottom buttons starts and ends edit mode. In edit mode, tap a folder to choose Normal, Enlarged, or XXL.
+* Android home screen can draw the chat wallpaper, with an optional blur. Settings → Appearance has the wallpaper switch, blur switch, and wallpaper picker.
+* An opened group scrolls when it has more icons than fit, and the panel uses a translucent glass background.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository

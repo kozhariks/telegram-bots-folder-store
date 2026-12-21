@@ -72,7 +72,26 @@ public final class BotsFolderStoreCatalog {
     }
 
     public static boolean isLarge(String groupId, State state) {
-        return "large".equals(state.shapes.get(groupId));
+        return "large".equals(shape(groupId, state));
+    }
+
+    public static String shape(String groupId, State state) {
+        String shape = state.shapes.get(groupId);
+        if ("large".equals(shape) || "xxl".equals(shape)) {
+            return shape;
+        }
+        return "compact";
+    }
+
+    public static int span(String groupId, State state) {
+        String shape = shape(groupId, state);
+        if ("xxl".equals(shape)) {
+            return 4;
+        }
+        if ("large".equals(shape)) {
+            return 2;
+        }
+        return 1;
     }
 
     public static String title(String groupId, State state) {

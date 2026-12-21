@@ -1,5 +1,5 @@
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
-index c986ae7d6..6b9fc89a7 100644
+index c986ae7d6..2a3d2cdab 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 @@ -190,6 +190,8 @@ import org.telegram.ui.Components.BlurredRecyclerView;
@@ -599,7 +599,7 @@ index c986ae7d6..6b9fc89a7 100644
              floatingButtonStories.setButtonVisible(isVisible, animated);
          }
 +        if (floatingButtonEdit != null) {
-+            floatingButtonEdit.setButtonVisible(isVisible && isBotsFolderStoreVisible(), animated);
++            floatingButtonEdit.setButtonVisible(false, animated);
 +        }
      }
  
@@ -681,7 +681,7 @@ index c986ae7d6..6b9fc89a7 100644
                          final int logoColor = getThemedColor(Theme.key_telegram_color_dialogsLogo);
                          if (logoColor != lastLogoDrawableColor) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
-index 900159767..99fb50231 100644
+index 900159767..e83ba9843 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
 @@ -96,6 +96,7 @@ import org.telegram.ui.Cells.ThemePreviewMessagesCell;
@@ -728,7 +728,7 @@ index 900159767..99fb50231 100644
              chatListInfoRow = rowCount++;
  
              appIconHeaderRow = rowCount++;
-@@ -1428,6 +1444,35 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -1428,6 +1444,29 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                  if (view instanceof TextCheckCell) {
                      ((TextCheckCell) view).setChecked(SharedConfig.directShare);
                  }
@@ -753,21 +753,18 @@ index 900159767..99fb50231 100644
 +                    ((TextCheckCell) view).setChecked(BotsFolderViewHelper.isHomeWallpaperBlur());
 +                }
 +            } else if (position == homeWallpaperPickRow) {
-+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-+                intent.setType("image/*");
-+                intent.addCategory(Intent.CATEGORY_OPENABLE);
-+                try {
-+                    startActivityForResult(Intent.createChooser(intent, "Обои папок"), 41201);
-+                } catch (Exception e) {
-+                    FileLog.e(e);
-+                }
++                BotsFolderViewHelper.beginFolderWallpaperPick();
++                presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
              } else if (position == sensitiveContentRow) {
                  if (!getMessagesController().showSensitiveContent()) {
                      Runnable set = () -> {
-@@ -1657,6 +1702,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -1655,6 +1694,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+         if (listAdapter != null) {
+             updateRows(true);
          }
-     }
- 
++        BotsFolderViewHelper.cancelFolderWallpaperPick();
++    }
++
 +    @Override
 +    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
 +        if (requestCode == 41201 && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
@@ -775,12 +772,10 @@ index 900159767..99fb50231 100644
 +                updateRows(true);
 +            }
 +        }
-+    }
-+
+     }
+ 
      @Override
-     public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
-         if (isOpen) {
-@@ -2721,6 +2775,38 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -2721,6 +2770,38 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                          textCheckCell.setTextAndCheck(getString(R.string.PauseMusicOnMedia), SharedConfig.pauseMusicOnMedia, true);
                      } else if (position == directShareRow) {
                          textCheckCell.setTextAndValueAndCheck(getString("DirectShare", R.string.DirectShare), getString("DirectShareInfo", R.string.DirectShareInfo), SharedConfig.directShare, false, true);
@@ -811,7 +806,7 @@ index 900159767..99fb50231 100644
 +                    } else if (position == homeWallpaperBlurRow) {
 +                        textCheckCell.setTextAndValueAndCheck(
 +                                "Размытие обоев папок",
-+                                "Размывает только обои папок. Выключение сразу убирает размытие.",
++                                "Как у обоев чата: размытие и движение выбираются при установке фона.",
 +                                BotsFolderViewHelper.isHomeWallpaperBlur(),
 +                                true,
 +                                true
@@ -819,7 +814,7 @@ index 900159767..99fb50231 100644
                      } else if (position == sensitiveContentRow) {
                          textCheckCell.setTextAndValueAndCheck(getString(R.string.ShowSensitiveContent), getString(R.string.ShowSensitiveContentInfo), getMessagesController().showSensitiveContent(), true, true);
                      }
-@@ -2775,6 +2861,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -2775,6 +2856,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                          cell.setSubtitle(null);
                          cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
                          cell.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, changeUserColor >= 0);
@@ -827,10 +822,19 @@ index 900159767..99fb50231 100644
 +                        cell.setSubtitle(null);
 +                        cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
 +                        cell.setTextAndIcon("Выбрать обои папок", R.drawable.msg_background, true);
++                        boolean blur = BotsFolderViewHelper.isHomeWallpaperBlur();
++                        boolean motion = BotsFolderViewHelper.isHomeWallpaperMotion();
++                        if (blur && motion) {
++                            cell.setSubtitle("Размытие и движение");
++                        } else if (blur) {
++                            cell.setSubtitle("Размытие");
++                        } else if (motion) {
++                            cell.setSubtitle("Движение");
++                        }
                      } else if (position == editThemeRow) {
                          cell.setSubtitle(null);
                          cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
-@@ -2864,7 +2954,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -2864,7 +2958,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                  return TYPE_BRIGHTNESS;
              } else if (position == scheduleLocationRow || position == sendByEnterRow ||
                      position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
@@ -841,7 +845,7 @@ index 900159767..99fb50231 100644
                  return TYPE_TEXT_CHECK;
              } else if (position == textSizeRow) {
                  return TYPE_TEXT_SIZE;
-@@ -2878,7 +2970,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -2878,7 +2974,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                  return TYPE_THEME_ACCENT_LIST;
              } else if (position == bubbleRadiusRow) {
                  return TYPE_BUBBLE_RADIUS;
@@ -850,3 +854,32 @@ index 900159767..99fb50231 100644
                          position == liteModeRow || position == stickersRow || position == speechRow) {
                  return TYPE_TEXT_PREFERENCE;
              } else if (position == swipeGestureRow) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java
+index 1184c8b74..7e6f644d6 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemePreviewActivity.java
+@@ -2448,6 +2448,24 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
+     }
+ 
+     private void applyWallpaperBackground(boolean forBoth) {
++        if (org.telegram.ui.Components.BotsFolderViewHelper.isPickingFolderWallpaper()) {
++            Bitmap bitmap = null;
++            boolean recycleBitmap = false;
++            if (currentWallpaperBitmap != null && !currentWallpaperBitmap.isRecycled()) {
++                bitmap = currentWallpaperBitmap;
++            } else if (backgroundImage != null && backgroundImage.getWidth() > 0 && backgroundImage.getHeight() > 0) {
++                bitmap = Bitmap.createBitmap(backgroundImage.getWidth(), backgroundImage.getHeight(), Bitmap.Config.ARGB_8888);
++                Canvas canvas = new Canvas(bitmap);
++                backgroundImage.draw(canvas);
++                recycleBitmap = true;
++            }
++            org.telegram.ui.Components.BotsFolderViewHelper.saveHomeWallpaperBitmap(bitmap, isBlurred, isMotion);
++            if (recycleBitmap && bitmap != null) {
++                bitmap.recycle();
++            }
++            finishFragment();
++            return;
++        }
+         if (dialogId < 0) {
+             if (boostsStatus != null && boostsStatus.level < getCustomWallpaperLevelMin()) {
+                 getMessagesController().getBoostsController().userCanBoostChannel(dialogId, boostsStatus, canApplyBoost -> {

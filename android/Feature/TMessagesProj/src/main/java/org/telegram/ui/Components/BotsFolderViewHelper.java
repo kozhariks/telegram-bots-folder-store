@@ -188,14 +188,17 @@ public final class BotsFolderViewHelper {
     }
 
     public static void drawToneOverlay(Canvas canvas) {
+        drawToneOverlay(canvas, getHomeWallpaperTone());
+    }
+
+    public static void drawToneOverlay(Canvas canvas, float tone) {
         if (canvas == null) {
             return;
         }
-        float tone = getHomeWallpaperTone();
         if (tone > 0.01f) {
-            canvas.drawColor(((int) (tone * 190) << 24));
+            canvas.drawColor(((int) (tone * 120) << 24));
         } else if (tone < -0.01f) {
-            canvas.drawColor(0x00FFFFFF | ((int) (-tone * 170) << 24));
+            canvas.drawColor(0x00FFFFFF | ((int) (-tone * 110) << 24));
         }
     }
 
@@ -282,6 +285,7 @@ public final class BotsFolderViewHelper {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Rect src = new Rect();
         private final RectF dst = new RectF();
+        private float shownTone = Float.NaN;
 
         public FolderWallpaperView(Context context) {
             super(context);
@@ -319,19 +323,28 @@ public final class BotsFolderViewHelper {
             }
             dst.set(0, 0, getWidth(), getHeight());
             if (isHomeWallpaperMotion()) {
-                float t = (android.os.SystemClock.uptimeMillis() % 12000L) / 12000f;
-                float dx = (float) Math.sin(t * Math.PI * 2) * AndroidUtilities.dp(18);
-                float dy = (float) Math.cos(t * Math.PI * 2) * AndroidUtilities.dp(12);
+                float t = (android.os.SystemClock.uptimeMillis() % 18000L) / 18000f;
+                float dx = (float) Math.sin(t * Math.PI * 2) * AndroidUtilities.dp(6);
+                float dy = (float) Math.cos(t * Math.PI * 2) * AndroidUtilities.dp(4);
                 canvas.save();
                 canvas.translate(dx, dy);
-                canvas.scale(1.08f, 1.08f, getWidth() / 2f, getHeight() / 2f);
+                canvas.scale(1.03f, 1.03f, getWidth() / 2f, getHeight() / 2f);
                 canvas.drawBitmap(bitmap, src, dst, paint);
                 canvas.restore();
                 postInvalidateOnAnimation();
             } else {
                 canvas.drawBitmap(bitmap, src, dst, paint);
             }
-            drawToneOverlay(canvas);
+            float targetTone = getHomeWallpaperTone();
+            if (Float.isNaN(shownTone)) {
+                shownTone = targetTone;
+            } else if (Math.abs(targetTone - shownTone) > 0.004f) {
+                shownTone += (targetTone - shownTone) * 0.16f;
+                postInvalidateOnAnimation();
+            } else {
+                shownTone = targetTone;
+            }
+            drawToneOverlay(canvas, shownTone);
         }
     }
 

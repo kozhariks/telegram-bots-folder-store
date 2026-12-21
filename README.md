@@ -4,7 +4,7 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 
 * **Tap** an icon → open the Mini App  
 * Android: the folder tab already names the screen, so there is no Apps / Edit header  
-* Android: long-press an empty spot on the home screen to enter edit mode. Icons shake and lift off the plane. Tap an empty spot to leave edit mode  
+* Android: long-press an empty spot on the home screen to enter edit mode. Icons shrink slightly and show a minus badge. Готово or a tap on an empty spot leaves edit mode. Drag an app onto the bottom dock to pin it, and drag a dock app back onto the grid to unpin it  
 * Android: press and hold an icon, then drag it onto a group to move it there, or onto another icon to make a new group  
 * iOS long-press still opens the bot chat  
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  

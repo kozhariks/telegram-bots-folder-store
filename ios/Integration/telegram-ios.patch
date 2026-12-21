@@ -1,8 +1,8 @@
 diff --git a/submodules/ChatListUI/Sources/ChatListContainerItemNode.swift b/submodules/ChatListUI/Sources/ChatListContainerItemNode.swift
-index 1be298e5..490af4b5 100644
+index bca3e8af5e..de08a4f4f3 100644
 --- a/submodules/ChatListUI/Sources/ChatListContainerItemNode.swift
 +++ b/submodules/ChatListUI/Sources/ChatListContainerItemNode.swift
-@@ -14,6 +14,7 @@ import ActionPanelComponent
+@@ -15,6 +15,7 @@ import ActionPanelComponent
  import ChatFolderLinkPreviewScreen
  import EdgeEffect
  import ComponentDisplayAdapters
@@ -10,7 +10,7 @@ index 1be298e5..490af4b5 100644
  
  final class ChatListContainerItemNode: ASDisplayNode {
      private final class TopPanelItem {
-@@ -27,6 +28,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
+@@ -28,6 +29,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
      private let context: AccountContext
      private weak var controller: ChatListControllerImpl?
      private let location: ChatListControllerLocation
@@ -18,7 +18,7 @@ index 1be298e5..490af4b5 100644
      private let animationCache: AnimationCache
      private let animationRenderer: MultiAnimationRenderer
      private var presentationData: PresentationData
-@@ -47,12 +49,15 @@ final class ChatListContainerItemNode: ASDisplayNode {
+@@ -53,12 +55,15 @@ final class ChatListContainerItemNode: ASDisplayNode {
      var emptyShimmerEffectNode: ChatListShimmerNode?
      private var shimmerNodeOffset: CGFloat = 0.0
      let listNode: ChatListNode
@@ -34,7 +34,7 @@ index 1be298e5..490af4b5 100644
      
      private var chatFolderUpdates: ChatFolderUpdates?
      
-@@ -65,6 +70,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
+@@ -71,6 +76,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
          self.context = context
          self.controller = controller
          self.location = location
@@ -42,7 +42,7 @@ index 1be298e5..490af4b5 100644
          self.animationCache = animationCache
          self.animationRenderer = animationRenderer
          self.presentationData = presentationData
-@@ -259,12 +265,91 @@ final class ChatListContainerItemNode: ASDisplayNode {
+@@ -271,12 +277,91 @@ final class ChatListContainerItemNode: ASDisplayNode {
                  }
              })
          }
@@ -134,7 +134,7 @@ index 1be298e5..490af4b5 100644
      }
      
      private func layoutEmptyShimmerEffectNode(node: ChatListShimmerNode, size: CGSize, insets: UIEdgeInsets, verticalOffset: CGFloat, transition: ContainedViewLayoutTransition) {
-@@ -323,6 +408,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
+@@ -335,6 +420,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
          self.listNode.updateThemeAndStrings(theme: presentationData.theme, fontSize: presentationData.listsFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true)
          
          self.emptyNode?.updateThemeAndStrings(theme: presentationData.theme, strings: presentationData.strings)
@@ -142,7 +142,7 @@ index 1be298e5..490af4b5 100644
      }
      
      func updateLayout(size: CGSize, insets: UIEdgeInsets, visualNavigationHeight: CGFloat, originalNavigationHeight: CGFloat, inlineNavigationLocation: ChatListControllerLocation?, inlineNavigationTransitionFraction: CGFloat, storiesInset: CGFloat, transition: ContainedViewLayoutTransition) {
-@@ -477,6 +563,16 @@ final class ChatListContainerItemNode: ASDisplayNode {
+@@ -483,6 +569,16 @@ final class ChatListContainerItemNode: ASDisplayNode {
              }
          }
          
@@ -160,10 +160,10 @@ index 1be298e5..490af4b5 100644
          
          let edgeEffectHeight: CGFloat = insets.bottom + 8.0
 diff --git a/submodules/SettingsUI/Sources/Themes/ThemeSettingsController.swift b/submodules/SettingsUI/Sources/Themes/ThemeSettingsController.swift
-index f74a40b1..bc6b4f9b 100644
+index 2879e01ff6..78f89efe75 100644
 --- a/submodules/SettingsUI/Sources/Themes/ThemeSettingsController.swift
 +++ b/submodules/SettingsUI/Sources/Themes/ThemeSettingsController.swift
-@@ -41,6 +41,7 @@ private final class ThemeSettingsControllerArguments {
+@@ -42,6 +42,7 @@ private final class ThemeSettingsControllerArguments {
      let openStickersAndEmoji: () -> Void
      let toggleSendWithCmdEnter: (Bool) -> Void
      let toggleShowNextMediaOnTap: (Bool) -> Void
@@ -171,7 +171,7 @@ index f74a40b1..bc6b4f9b 100644
      let selectAppIcon: (PresentationAppIcon) -> Void
      let editTheme: (PresentationCloudTheme) -> Void
      let themeContextAction: (Bool, PresentationThemeReference, ASDisplayNode, ContextGesture?) -> Void
-@@ -63,6 +64,7 @@ private final class ThemeSettingsControllerArguments {
+@@ -64,6 +65,7 @@ private final class ThemeSettingsControllerArguments {
          openStickersAndEmoji: @escaping () -> Void,
          toggleSendWithCmdEnter: @escaping (Bool) -> Void,
          toggleShowNextMediaOnTap: @escaping (Bool) -> Void,
@@ -179,7 +179,7 @@ index f74a40b1..bc6b4f9b 100644
          selectAppIcon: @escaping (PresentationAppIcon) -> Void,
          editTheme: @escaping (PresentationCloudTheme) -> Void,
          themeContextAction: @escaping (Bool, PresentationThemeReference, ASDisplayNode, ContextGesture?) -> Void,
-@@ -84,6 +86,7 @@ private final class ThemeSettingsControllerArguments {
+@@ -85,6 +87,7 @@ private final class ThemeSettingsControllerArguments {
          self.openStickersAndEmoji = openStickersAndEmoji
          self.toggleSendWithCmdEnter = toggleSendWithCmdEnter
          self.toggleShowNextMediaOnTap = toggleShowNextMediaOnTap
@@ -187,33 +187,36 @@ index f74a40b1..bc6b4f9b 100644
          self.selectAppIcon = selectAppIcon
          self.editTheme = editTheme
          self.themeContextAction = themeContextAction
-@@ -111,6 +114,7 @@ public enum ThemeSettingsEntryTag: ItemListItemTag {
+@@ -112,6 +115,8 @@ public enum ThemeSettingsEntryTag: ItemListItemTag {
      case animations
      case sendWithCmdEnter
      case tapForNextMedia
 +    case botsFolderStoreMode
++    case botsFolderIphoneFolders
      case nightMode
      case edit
      
-@@ -143,6 +147,8 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
+@@ -144,6 +149,10 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
      case sendWithCmdEnter(PresentationTheme, String, Bool)
      case showNextMediaOnTap(PresentationTheme, String, Bool)
      case showNextMediaOnTapInfo(PresentationTheme, String)
 +    case botsFolderStoreMode(PresentationTheme, String, Bool)
 +    case botsFolderStoreModeInfo(PresentationTheme, String)
++    case botsFolderIphoneFolders(PresentationTheme, String, Bool)
++    case botsFolderIphoneFoldersInfo(PresentationTheme, String)
      
      var section: ItemListSectionId {
          switch self {
-@@ -156,7 +162,7 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
+@@ -157,7 +166,7 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                  return ThemeSettingsControllerSection.icon.rawValue
              case .powerSaving, .stickersAndEmoji:
                  return ThemeSettingsControllerSection.message.rawValue
 -            case .otherHeader, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo:
-+            case .otherHeader, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo, .botsFolderStoreMode, .botsFolderStoreModeInfo:
++            case .otherHeader, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo, .botsFolderStoreMode, .botsFolderStoreModeInfo, .botsFolderIphoneFolders, .botsFolderIphoneFoldersInfo:
                  return ThemeSettingsControllerSection.other.rawValue
          }
      }
-@@ -201,6 +207,10 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
+@@ -202,6 +211,14 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
              return 17
          case .showNextMediaOnTapInfo:
              return 18
@@ -221,10 +224,14 @@ index f74a40b1..bc6b4f9b 100644
 +            return 19
 +        case .botsFolderStoreModeInfo:
 +            return 20
++        case .botsFolderIphoneFolders:
++            return 21
++        case .botsFolderIphoneFoldersInfo:
++            return 22
          }
      }
      
-@@ -320,6 +330,18 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
+@@ -321,6 +338,30 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                  } else {
                      return false
                  }
@@ -240,10 +247,22 @@ index f74a40b1..bc6b4f9b 100644
 +                } else {
 +                    return false
 +                }
++            case let .botsFolderIphoneFolders(lhsTheme, lhsTitle, lhsValue):
++                if case let .botsFolderIphoneFolders(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
++                    return true
++                } else {
++                    return false
++                }
++            case let .botsFolderIphoneFoldersInfo(lhsTheme, lhsText):
++                if case let .botsFolderIphoneFoldersInfo(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
++                    return true
++                } else {
++                    return false
++                }
          }
      }
      
-@@ -410,6 +432,12 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
+@@ -411,6 +452,18 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                  }, tag: ThemeSettingsEntryTag.tapForNextMedia)
              case let .showNextMediaOnTapInfo(_, text):
                  return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
@@ -253,19 +272,28 @@ index f74a40b1..bc6b4f9b 100644
 +                }, tag: ThemeSettingsEntryTag.botsFolderStoreMode)
 +            case let .botsFolderStoreModeInfo(_, text):
 +                return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
++            case let .botsFolderIphoneFolders(_, title, value):
++                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
++                    UserDefaults.standard.set(value, forKey: "botsFolderStore.iphoneFolders")
++                })
++            case let .botsFolderIphoneFoldersInfo(_, text):
++                return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
          }
      }
  }
-@@ -517,6 +545,8 @@ private func themeSettingsControllerEntries(
+@@ -518,6 +571,11 @@ private func themeSettingsControllerEntries(
      }
      entries.append(.showNextMediaOnTap(presentationData.theme, strings.Appearance_ShowNextMediaOnTap, mediaSettings.showNextMediaOnTap))
      entries.append(.showNextMediaOnTapInfo(presentationData.theme, strings.Appearance_ShowNextMediaOnTapInfo))
 +    entries.append(.botsFolderStoreMode(presentationData.theme, "Mini App home screen", chatSettings.botsFolderStoreMode))
-+    entries.append(.botsFolderStoreModeInfo(presentationData.theme, "Show bots folder as an app grid. Tap opens chat, long-press opens Mini App."))
++    entries.append(.botsFolderStoreModeInfo(presentationData.theme, "Show bots folder as a home screen. Tap opens the Mini App, long-press opens the chat."))
++    let iphoneFolders = UserDefaults.standard.object(forKey: "botsFolderStore.iphoneFolders") == nil ? true : UserDefaults.standard.bool(forKey: "botsFolderStore.iphoneFolders")
++    entries.append(.botsFolderIphoneFolders(presentationData.theme, "iPhone-style groups", iphoneFolders))
++    entries.append(.botsFolderIphoneFoldersInfo(presentationData.theme, "Open a group by expanding it from its icon. Turn off to open the group without that motion."))
      
      return entries
  }
-@@ -649,6 +679,10 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
+@@ -662,6 +720,10 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
          let _ = updateMediaDisplaySettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
              return current.withUpdatedShowNextMediaOnTap(value)
          }).start()
@@ -276,8 +304,140 @@ index f74a40b1..bc6b4f9b 100644
      }, selectAppIcon: { icon in
          let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
          |> deliverOnMainQueue).start(next: { peer in
+diff --git a/submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/ChatListV2PageView.swift b/submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/ChatListV2PageView.swift
+index 497effc920..e99a06a47f 100644
+--- a/submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/ChatListV2PageView.swift
++++ b/submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/ChatListV2PageView.swift
+@@ -5,6 +5,7 @@ import SwiftSignalKit
+ import TelegramCore
+ import AccountContext
+ import TelegramPresentationData
++import TelegramUIPreferences
+ import ChatListUI
+ import CoreList
+ import ChatListV2Model
+@@ -68,6 +69,10 @@ final class ChatListV2PageView: UIView {
+     /// A keyboard step's chat waiting for the window around it (`ChatListNode.selectChat`'s `.scroll` location).
+     private var pendingChatScroll: EngineChatList.Item.Index?
+     private var isFirstLayout = true
++    /// Home screen for a bots-only folder. Chat list v2 never went through `ChatListContainerItemNode`, so the store has to be attached here.
++    private var botsStoreNode: BotsFolderStoreNode?
++    private var botsFolderStoreMode = ChatSettings.defaultSettings.botsFolderStoreMode
++    private var botsFolderSettingsDisposable: Disposable?
+ 
+     init(data: ChatListV2PageData, preloadMargin: CGFloat) {
+         self.listView = ChatListV2ListView(preloadMargin: preloadMargin)
+@@ -107,6 +112,20 @@ final class ChatListV2PageView: UIView {
+         self.listView.onLoadedRangeChanged = { [weak self] _ in
+             self?.updateWindow(plannedRestIndex: nil)
+         }
++        if BotsFolderStoreHelper.isBotsOnlyFilter(data.filter) {
++            let context = data.interactionHost.context
++            self.botsFolderSettingsDisposable = (context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.chatSettings])
++            |> deliverOnMainQueue).startStrict(next: { [weak self] sharedData in
++                guard let self else {
++                    return
++                }
++                let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.chatSettings]?.get(ChatSettings.self) ?? ChatSettings.defaultSettings
++                if self.botsFolderStoreMode != settings.botsFolderStoreMode {
++                    self.botsFolderStoreMode = settings.botsFolderStoreMode
++                    self.updateBotsFolderStore()
++                }
++            })
++        }
+         self.listView.onFlightChanged = { [weak self] flight in
+             guard let self else {
+                 return
+@@ -124,6 +143,7 @@ final class ChatListV2PageView: UIView {
+ 
+     deinit {
+         self.data.interactionHost.context.account.viewTracker.endMessageCounterContext(context: self.messageCounterContext)
++        self.botsFolderSettingsDisposable?.dispose()
+     }
+ 
+     /// The page shown or hidden: its visible rows' counters are confirmed only while shown (`ChatListNode`).
+@@ -300,6 +320,79 @@ final class ChatListV2PageView: UIView {
+                 self.didApply(current)
+             }
+         }
++        self.updateBotsFolderStore()
++    }
++
++    private func updateBotsFolderStore() {
++        guard let layout = self.layout else {
++            return
++        }
++        let showStore = BotsFolderStoreHelper.isBotsOnlyFilter(self.data.filter)
++            && self.botsFolderStoreMode
++            && !self.data.interactionHost.isSideList
++            && !self.data.interactionHost.isInlineMode
++        if showStore {
++            let context = self.data.interactionHost.context
++            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
++            if self.botsStoreNode == nil {
++                let storeNode = BotsFolderStoreNode(context: context, presentationData: presentationData)
++                storeNode.openBotChat = { [weak self] peer in
++                    guard let self, let controller = self.hostController(), let navigationController = controller.navigationController as? NavigationController else {
++                        return
++                    }
++                    context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
++                        navigationController: navigationController,
++                        context: context,
++                        chatLocation: .peer(peer)
++                    ))
++                }
++                storeNode.openBotApp = { [weak self] peer in
++                    guard let self, let controller = self.hostController() else {
++                        return
++                    }
++                    context.sharedContext.openBotApp(
++                        context: context,
++                        parentController: controller,
++                        botApp: nil,
++                        botPeer: peer,
++                        payload: nil,
++                        mode: .generic,
++                        isOnramp: false,
++                        willOpen: {},
++                        completion: {}
++                    )
++                }
++                self.botsStoreNode = storeNode
++                self.addSubview(storeNode.view)
++            }
++            self.listView.isHidden = true
++            self.emptyNode?.view.isHidden = true
++            self.botsStoreNode?.isHidden = false
++            self.botsStoreNode?.backgroundColor = presentationData.theme.chatList.backgroundColor
++            self.botsStoreNode?.frame = CGRect(origin: CGPoint(), size: layout.size)
++            self.botsStoreNode?.updateLayout(size: layout.size, insets: layout.insets, transition: .immediate)
++            if let storeView = self.botsStoreNode?.view {
++                self.bringSubviewToFront(storeView)
++            }
++        } else {
++            self.listView.isHidden = false
++            self.emptyNode?.view.isHidden = false
++            if let storeNode = self.botsStoreNode {
++                storeNode.view.removeFromSuperview()
++                self.botsStoreNode = nil
++            }
++        }
++    }
++
++    private func hostController() -> ViewController? {
++        var responder: UIResponder? = self
++        while let current = responder {
++            if let controller = current as? ViewController {
++                return controller
++            }
++            responder = current.next
++        }
++        return self.data.interactionHost.context.sharedContext.mainWindow?.viewController as? ViewController
+     }
+ 
+     private func apply(_ update: ChatListV2PageUpdate) {
 diff --git a/submodules/TelegramUIPreferences/Sources/ChatSettings.swift b/submodules/TelegramUIPreferences/Sources/ChatSettings.swift
-index a6cfee2e..59914626 100644
+index a6cfee2e81..5991462615 100644
 --- a/submodules/TelegramUIPreferences/Sources/ChatSettings.swift
 +++ b/submodules/TelegramUIPreferences/Sources/ChatSettings.swift
 @@ -4,33 +4,47 @@ import SwiftSignalKit

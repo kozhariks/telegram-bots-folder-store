@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.MessagesController;
 
+import java.util.Locale;
+
 /**
  * Helpers for List / Store display mode inside a Bots chat folder.
  */
@@ -50,6 +52,15 @@ public final class BotsFolderViewHelper {
             return false;
         }
         final int chatFlags = filter.flags & MessagesController.DIALOG_FILTER_FLAG_ALL_CHATS;
-        return chatFlags == MessagesController.DIALOG_FILTER_FLAG_BOTS;
+        if (chatFlags == MessagesController.DIALOG_FILTER_FLAG_BOTS) {
+            return true;
+        }
+        // A folder the user named Bots still opens as the home screen when Telegram
+        // stored the chats as an explicit list instead of the Bots category flag.
+        if (chatFlags == 0 && filter.name != null) {
+            String name = filter.name.trim().toLowerCase(Locale.US);
+            return name.equals("bots") || name.equals("bot") || name.equals("боты") || name.equals("бот") || name.contains("mini app");
+        }
+        return false;
     }
 }

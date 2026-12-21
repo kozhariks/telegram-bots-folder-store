@@ -133,6 +133,15 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     public var currentItemNode: ChatListNode {
         return self.currentItemNodeValue!.listNode
     }
+
+    var currentBotsStore: BotsFolderStoreNode? {
+        return self.currentItemNodeValue?.botsStoreNode
+    }
+
+    func setCurrentItemBackground(_ color: UIColor) {
+        self.currentItemNodeValue?.backgroundColor = color
+        self.currentItemNodeValue?.listNode.backgroundColor = color
+    }
     
     private let currentItemStateValue = Promise<(state: ChatListNodeState, filterId: Int32?)>()
     var currentItemState: Signal<(state: ChatListNodeState, filterId: Int32?), NoError> {
@@ -1203,14 +1212,14 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     let navigationBarView = ComponentView<Empty>()
     weak var controller: ChatListControllerImpl?
 
+    var currentBotsStore: BotsFolderStoreNode? {
+        return self.effectiveContainerNode.currentBotsStore
+    }
+
     private let folderWallpaperView = UIImageView()
     private let folderWallpaperBlur = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
     private let folderWallpaperTone = UIView()
     private var folderWallpaperMotionLink: CADisplayLink?
-
-    var currentBotsStore: BotsFolderStoreNode? {
-        return self.currentItemNodeValue?.botsStoreNode
-    }
 
     deinit {
         self.folderWallpaperMotionLink?.invalidate()
@@ -1977,8 +1986,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         if active {
             self.backgroundColor = .clear
             self.mainContainerNode.backgroundColor = .clear
-            self.currentItemNodeValue?.backgroundColor = .clear
-            self.currentItemNodeValue?.listNode.backgroundColor = .clear
+            self.mainContainerNode.setCurrentItemBackground(.clear)
         } else {
             self.backgroundColor = self.presentationData.theme.chatList.backgroundColor
             self.mainContainerNode.backgroundColor = self.presentationData.theme.chatList.backgroundColor

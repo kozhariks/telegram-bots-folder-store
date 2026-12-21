@@ -13,6 +13,7 @@ public final class BotsFolderViewHelper {
 
     public static final String PREFS = "bots_folder_view";
     public static final String KEY_STORE_MODE = "store_mode";
+    public static final String KEY_IPHONE_FOLDERS = "iphone_folders";
 
     private BotsFolderViewHelper() {
     }
@@ -29,6 +30,16 @@ public final class BotsFolderViewHelper {
 
     public static void toggleStoreMode() {
         setStoreMode(!isStoreMode());
+    }
+
+    public static boolean isIphoneFolders() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs.getBoolean(KEY_IPHONE_FOLDERS, true);
+    }
+
+    public static void toggleIphoneFolders() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean(KEY_IPHONE_FOLDERS, !isIphoneFolders()).apply();
     }
 
     /**

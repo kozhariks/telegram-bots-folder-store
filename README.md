@@ -1,12 +1,14 @@
 # Bots Folder Store — Mini App home screen for a bots-only folder
 
-A bots-only chat folder can show a **home screen of Mini Apps** instead of the classic dialog list — a dock of recent apps, then groups by purpose.
+A bots-only chat folder can show a **home screen of Mini Apps**.
 
-* **Tap** a tile → open the bot chat  
-* **Long-press** a tile → open the Mini App  
+* **Tap** an icon → open the Mini App  
+* **Long-press** an icon → open the bot chat  
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  
-* **Edit** moves an app to another group, pins it to the dock, or creates a group  
-* Unread badges on tiles and on groups  
+* A group opens by expanding from its icon, like an iPhone folder. **Settings → iPhone-style groups** turns that motion off  
+* **Edit**, then tap a group to switch it between a compact icon and a wide group  
+* iOS keeps a blurred dock of recent apps at the bottom  
+* Unread badges on icons and groups  
 * Toggle in settings (on by default)
 
 Telegram concept for **iOS** (UIKit / AsyncDisplayKit) and **Android** (Java), built on top of the official sources — same packaging style as concepts sent to [@designers](https://t.me/designers) (feature files + integration patches, not a full client fork).
@@ -21,8 +23,8 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.3.0/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, arm64 debug, 82 MB)* | [v0.3.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.3.0) |
-| **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.3.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.3.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.3.0) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, arm64 debug, 88 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
+| **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
 
@@ -32,8 +34,10 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 
 * Folder must be **bots-only** (chat types → only Bots).
 * **Settings → Appearance / Chat settings → Mini App home screen**.
-* Home screen: up to 4 recent apps in the dock, then purpose groups.  
-* Grouping uses the bot name and username. **Edit** can override the group, pin an app to the dock, or add a custom group.
+* Home screen groups apps by name and username.  
+* **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
+* **Edit**, then tap a group to change its shape between compact and wide.  
+* iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository
 

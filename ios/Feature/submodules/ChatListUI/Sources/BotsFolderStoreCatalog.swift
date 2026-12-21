@@ -13,8 +13,27 @@ enum BotsFolderStoreCatalog {
         var overrides: [String: String]
         var customGroups: [CustomGroup]
         var dock: [String]?
+        var shapes: [String: String]
+        var iphoneFolders: Bool
 
-        static let empty = State(overrides: [:], customGroups: [], dock: nil)
+        static let empty = State(overrides: [:], customGroups: [], dock: nil, shapes: [:], iphoneFolders: true)
+
+        init(overrides: [String: String], customGroups: [CustomGroup], dock: [String]?, shapes: [String: String], iphoneFolders: Bool) {
+            self.overrides = overrides
+            self.customGroups = customGroups
+            self.dock = dock
+            self.shapes = shapes
+            self.iphoneFolders = iphoneFolders
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.overrides = try container.decodeIfPresent([String: String].self, forKey: .overrides) ?? [:]
+            self.customGroups = try container.decodeIfPresent([CustomGroup].self, forKey: .customGroups) ?? []
+            self.dock = try container.decodeIfPresent([String].self, forKey: .dock)
+            self.shapes = try container.decodeIfPresent([String: String].self, forKey: .shapes) ?? [:]
+            self.iphoneFolders = try container.decodeIfPresent(Bool.self, forKey: .iphoneFolders) ?? true
+        }
     }
 
     struct CustomGroup: Codable, Equatable {
@@ -55,6 +74,23 @@ enum BotsFolderStoreCatalog {
 
     static func title(for groupId: String, state: State) -> String {
         return groups(in: state).first(where: { $0.id == groupId })?.title ?? "Other"
+    }
+
+    static func shape(for groupId: String, state: State) -> String {
+        return state.shapes[groupId] == "large" ? "large" : "compact"
+    }
+
+    static let iphoneFoldersKey = "botsFolderStore.iphoneFolders"
+
+    static func iphoneFoldersEnabled() -> Bool {
+        if UserDefaults.standard.object(forKey: iphoneFoldersKey) == nil {
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: iphoneFoldersKey)
+    }
+
+    static func setIphoneFoldersEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: iphoneFoldersKey)
     }
 
     static func groupId(for peer: EnginePeer, state: State) -> String {

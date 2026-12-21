@@ -183,6 +183,22 @@ public final class BotsFolderViewHelper {
         return file.exists() && file.length() > 0;
     }
 
+    public static boolean isHomeWallpaperActive() {
+        return isHomeWallpaper() && hasCustomWallpaper();
+    }
+
+    public static void drawToneOverlay(Canvas canvas) {
+        if (canvas == null) {
+            return;
+        }
+        float tone = getHomeWallpaperTone();
+        if (tone > 0.01f) {
+            canvas.drawColor(((int) (tone * 190) << 24));
+        } else if (tone < -0.01f) {
+            canvas.drawColor(0x00FFFFFF | ((int) (-tone * 170) << 24));
+        }
+    }
+
     public static Bitmap loadHomeWallpaperBitmap() {
         SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int rev = prefs.getInt(KEY_HOME_WALLPAPER_REV, 0);
@@ -315,12 +331,7 @@ public final class BotsFolderViewHelper {
             } else {
                 canvas.drawBitmap(bitmap, src, dst, paint);
             }
-            float tone = getHomeWallpaperTone();
-            if (tone > 0.01f) {
-                canvas.drawColor(((int) (tone * 190) << 24));
-            } else if (tone < -0.01f) {
-                canvas.drawColor(0x00FFFFFF | ((int) (-tone * 170) << 24));
-            }
+            drawToneOverlay(canvas);
         }
     }
 

@@ -5,7 +5,7 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 * **Tap** an icon → open the Mini App  
 * Android: the folder tab already names the screen, so there is no Apps / Edit header  
 * Android: long-press an empty spot on the home screen to enter edit mode. Icons shake and lift off the plane. Tap an empty spot to leave edit mode  
-* Android: press and hold an icon, then drag it onto a folder to move it there, or onto another icon to make a new folder  
+* Android: press and hold an icon, then drag it onto a group to move it there, or onto another icon to make a new group  
 * iOS long-press still opens the bot chat  
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  
 * A group opens by expanding from its icon, like an iPhone folder. **Settings → iPhone-style groups** turns that motion off  
@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.7/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.7](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.7) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.8/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.8](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.8) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
@@ -39,10 +39,10 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
 * Android: opening the bots folder collapses search and stories, and the icons sit directly under the folder tabs. Pulling down brings search back. A vertical pull does not switch folders.
-* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. Long-press an empty spot to edit. In edit mode the photo and plus buttons hide, the home grid is visible, and a tap on a folder opens it so an app can be dragged out onto the desktop. Long-press a folder to open the size and shape sheet: live preview, size tiles Обычный / Увеличенный / XXL, and form Скругление / Круг / Суперэллипс.
-* Android folder wallpaper is separate from the chat background and shows only inside the bots folder. The gallery marks the wallpaper already chosen for folders. Settings → Chat settings has a slider to make that wallpaper lighter or darker. Blur and motion are chosen on the wallpaper preview.
+* Android grouping: hold an icon and drop it on a group, or on another icon to create a group. Long-press an empty spot to edit. On the bots home screen the photo and plus buttons stay hidden, the bottom tab bar hides, and the home grid is visible. A tap on a group opens it so an app can be dragged out onto the desktop. Long-press a group to open the size and shape sheet, titled Изменить группу: live preview, size tiles Обычный / Увеличенный / XXL, and form Скругление / Круг / Суперэллипс.
+* Android wallpaper chosen for the bots home is separate from the in-chat background and covers the chat list screen, including the header. The gallery marks the wallpaper already chosen. On the wallpaper preview, next to blur and motion, a Светлее / Темнее slider lightens or darkens it. The same slider stays in Settings → Chat settings.
 * An opened group shows the apps inside, scrolls when they do not fit, and uses a translucent glass panel.
-* The dock sits above the bottom bar, names stay on one line, and the photo and plus buttons sit above the dock.  
+* The dock sits above the system gesture area on the bots home screen, and names stay on one line.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository

@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.3/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.3](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.3) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.4/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.4](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.4) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
@@ -38,11 +38,11 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * **Settings → Appearance / Chat settings → Mini App home screen**.
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
-* Android: opening the bots folder collapses search and stories, so the home screen starts fullscreen. Folder tabs stay visible.
+* Android: opening the bots folder collapses search and stories, and the icons sit directly under the folder tabs. Pulling down brings search back. A vertical pull does not switch folders.
 * Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil sits above the photo button and starts or ends edit mode. In edit mode, tap a folder to rename it and choose Обычный, Увеличенный, or XXL, with a live preview.
 * Android folder wallpaper is separate from the chat background. Settings → Chat settings has the folder wallpaper switch, blur switch, and image picker. Turning blur off removes the blur.
 * An opened group shows the apps inside, scrolls when they do not fit, and uses a translucent glass panel.
-* The dock keeps app names fully visible.  
+* The dock sits above the bottom bar, names stay on one line, and the photo, plus, and pencil buttons sit above the dock.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository

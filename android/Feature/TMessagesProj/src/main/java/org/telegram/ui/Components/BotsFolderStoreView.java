@@ -237,7 +237,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             dockCells[i] = cell;
             dockView.addView(cell, new LayoutParams(AndroidUtilities.dp(72), AndroidUtilities.dp(108)));
         }
-        addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 128, Gravity.BOTTOM, 12, 0, 12, 8));
+        addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 112, Gravity.BOTTOM, 12, 0, 12, 8));
 
         titleView.setVisibility(GONE);
         editView.setVisibility(GONE);
@@ -256,15 +256,21 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     public void syncListPaddings(int topPadding, int bottomPadding) {
-        chromeTopPadding = Math.max(0, topPadding);
+        syncListPaddings(topPadding, bottomPadding, 0);
+    }
+
+    public void syncListPaddings(int topPadding, int bottomPadding, int scrollYOffset) {
+        // topPadding is the expanded header. scrollYOffset is negative while stories/search collapse,
+        // so the grid starts under whatever part of the header is still visible.
+        chromeTopPadding = Math.max(0, topPadding + scrollYOffset);
         chromeBottomPadding = Math.max(bottomPadding, AndroidUtilities.dp(72));
         int left = AndroidUtilities.dp(12);
         int right = AndroidUtilities.dp(12);
         int gridTop = chromeTopPadding + AndroidUtilities.dp(8);
-        int gridBottom = chromeBottomPadding + AndroidUtilities.dp(148);
+        int gridBottom = chromeBottomPadding + AndroidUtilities.dp(132);
         if (dockView.getLayoutParams() instanceof LayoutParams) {
             LayoutParams dockLp = (LayoutParams) dockView.getLayoutParams();
-            int dockBottom = chromeBottomPadding + AndroidUtilities.dp(8);
+            int dockBottom = chromeBottomPadding + AndroidUtilities.dp(4);
             if (dockLp.bottomMargin != dockBottom) {
                 dockLp.bottomMargin = dockBottom;
                 dockView.setLayoutParams(dockLp);
@@ -446,6 +452,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
                 view.setVisibility(VISIBLE);
                 view.setUser(user, 0);
+                view.setSingleLineName();
                 final TLRPC.User bot = user;
                 view.setOnClickListener(v -> {
                     if (callback != null) {
@@ -462,7 +469,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 lp.leftMargin = gap + i * cell;
                 lp.topMargin = AndroidUtilities.dp(6);
                 lp.width = cell;
-                lp.height = AndroidUtilities.dp(108);
+                lp.height = AndroidUtilities.dp(92);
                 lp.gravity = Gravity.LEFT | Gravity.TOP;
                 view.setLayoutParams(lp);
             } else {
@@ -1125,7 +1132,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         void applyTheme() {
             nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
-            platePaint.setColor(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
+            int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+            boolean dark = Color.red(text) + Color.green(text) + Color.blue(text) > 380;
+            platePaint.setColor(dark ? 0x33FFFFFF : 0x14000000);
             badgePaint.setColor(Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider));
             badgeTextPaint.setColor(Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider));
             invalidate();
@@ -1264,6 +1273,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
             nameView.setText(title);
             invalidate();
+        }
+
+        void setSingleLineName() {
+            nameView.setMaxLines(1);
+            nameView.setSingleLine(true);
         }
 
         @Override

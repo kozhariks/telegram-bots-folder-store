@@ -1,0 +1,243 @@
+package org.telegram.ui.Components;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.text.TextUtils;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.TLRPC;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * Groups Mini Apps by purpose and stores the user's dock and group edits.
+ */
+public final class BotsFolderStoreCatalog {
+    public static final class Group {
+        public final String id;
+        public final String title;
+        public final boolean custom;
+
+        Group(String id, String title, boolean custom) {
+            this.id = id;
+            this.title = title;
+            this.custom = custom;
+        }
+    }
+
+    public static final class State {
+        public final HashMap<String, String> overrides = new HashMap<>();
+        public final ArrayList<Group> customGroups = new ArrayList<>();
+        public ArrayList<Long> dock;
+    }
+
+    private static final String[][] KEYWORDS = {
+            {"shopping", "shop", "store", "market", "buy", "order", "delivery", "cart", "mall", "магазин", "маркет", "покуп", "заказ", "доставк", "wildberries", "ozon", "avito"},
+            {"games", "game", "games", "play", "quiz", "casino", "puzzle", "игр", "квиз", "казино", "пазл"},
+            {"finance", "bank", "pay", "wallet", "crypto", "invest", "card", "money", "finance", "банк", "оплат", "кошел", "крипт", "инвест", "карт", "деньг", "финанс"},
+            {"services", "taxi", "food", "book", "ticket", "hotel", "travel", "support", "help", "doctor", "такси", "еда", "билет", "отель", "путеш", "поддерж", "врач", "услуг"},
+            {"media", "music", "video", "news", "photo", "radio", "podcast", "movie", "музык", "видео", "новост", "фото", "радио", "подкаст", "кино"},
+            {"utilities", "vpn", "weather", "translate", "calc", "note", "file", "download", "tool", "погод", "перевод", "калькул", "замет", "файл", "утилит"}
+    };
+
+    private static final String[][] BUILT_IN = {
+            {"shopping", "Shopping"},
+            {"games", "Games"},
+            {"finance", "Finance"},
+            {"services", "Services"},
+            {"media", "Media"},
+            {"utilities", "Utilities"},
+            {"other", "Other"}
+    };
+
+    private BotsFolderStoreCatalog() {
+    }
+
+    public static ArrayList<Group> groups(State state) {
+        ArrayList<Group> result = new ArrayList<>();
+        for (String[] builtIn : BUILT_IN) {
+            result.add(new Group(builtIn[0], builtIn[1], false));
+        }
+        result.addAll(state.customGroups);
+        return result;
+    }
+
+    public static String title(String groupId, State state) {
+        for (Group group : groups(state)) {
+            if (group.id.equals(groupId)) {
+                return group.title;
+            }
+        }
+        return "Other";
+    }
+
+    public static boolean hasGroup(String groupId, State state) {
+        for (Group group : groups(state)) {
+            if (group.id.equals(groupId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static String groupId(TLRPC.User user, State state) {
+        String override = state.overrides.get(String.valueOf(user.id));
+        if (override != null && hasGroup(override, state)) {
+            return override;
+        }
+        return classify(user);
+    }
+
+    public static String classify(TLRPC.User user) {
+        StringBuilder text = new StringBuilder();
+        String name = UserObject.getUserName(user);
+        if (!TextUtils.isEmpty(name)) {
+            text.append(name).append(' ');
+        }
+        if (!TextUtils.isEmpty(user.username)) {
+            text.append(user.username).append(' ');
+        }
+        if (user.usernames != null) {
+            for (int i = 0; i < user.usernames.size(); i++) {
+                TLRPC.TL_username username = user.usernames.get(i);
+                if (username != null && !TextUtils.isEmpty(username.username)) {
+                    text.append(username.username).append(' ');
+                }
+            }
+        }
+        String haystack = normalize(text.toString());
+        for (String[] row : KEYWORDS) {
+            for (int i = 1; i < row.length; i++) {
+                if (contains(haystack, normalize(row[i]).trim())) {
+                    return row[0];
+                }
+            }
+        }
+        return "other";
+    }
+
+    public static String newCustomGroupId() {
+        return "custom-" + UUID.randomUUID();
+    }
+
+    public static State load(int account) {
+        State state = new State();
+        SharedPreferences prefs = prefs();
+        String raw = prefs.getString(key(account), null);
+        if (TextUtils.isEmpty(raw)) {
+            return state;
+        }
+        try {
+            JSONObject json = new JSONObject(raw);
+            JSONObject overrides = json.optJSONObject("overrides");
+            if (overrides != null) {
+                Iterator<String> keys = overrides.keys();
+                while (keys.hasNext()) {
+                    String id = keys.next();
+                    state.overrides.put(id, overrides.optString(id));
+                }
+            }
+            JSONArray custom = json.optJSONArray("custom");
+            if (custom != null) {
+                for (int i = 0; i < custom.length(); i++) {
+                    JSONObject group = custom.optJSONObject(i);
+                    if (group == null) {
+                        continue;
+                    }
+                    String id = group.optString("id");
+                    String title = group.optString("title");
+                    if (!TextUtils.isEmpty(id) && !TextUtils.isEmpty(title)) {
+                        state.customGroups.add(new Group(id, title, true));
+                    }
+                }
+            }
+            if (json.has("dock") && !json.isNull("dock")) {
+                state.dock = new ArrayList<>();
+                JSONArray dock = json.optJSONArray("dock");
+                if (dock != null) {
+                    for (int i = 0; i < dock.length(); i++) {
+                        state.dock.add(dock.optLong(i));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return state;
+    }
+
+    public static void save(int account, State state) {
+        try {
+            JSONObject json = new JSONObject();
+            JSONObject overrides = new JSONObject();
+            for (String id : state.overrides.keySet()) {
+                overrides.put(id, state.overrides.get(id));
+            }
+            json.put("overrides", overrides);
+            JSONArray custom = new JSONArray();
+            for (Group group : state.customGroups) {
+                JSONObject item = new JSONObject();
+                item.put("id", group.id);
+                item.put("title", group.title);
+                custom.put(item);
+            }
+            json.put("custom", custom);
+            if (state.dock != null) {
+                JSONArray dock = new JSONArray();
+                for (Long id : state.dock) {
+                    dock.put(id);
+                }
+                json.put("dock", dock);
+            }
+            prefs().edit().putString(key(account), json.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static SharedPreferences prefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences("bots_folder_store_layout", Context.MODE_PRIVATE);
+    }
+
+    private static String key(int account) {
+        return "layout_" + account;
+    }
+
+    private static String normalize(String text) {
+        if (text == null) {
+            return " ";
+        }
+        String lowered = text.toLowerCase(Locale.US);
+        StringBuilder builder = new StringBuilder(" ");
+        boolean space = true;
+        for (int i = 0; i < lowered.length(); i++) {
+            char c = lowered.charAt(i);
+            if (Character.isLetterOrDigit(c)) {
+                builder.append(c);
+                space = false;
+            } else if (!space) {
+                builder.append(' ');
+                space = true;
+            }
+        }
+        if (!space) {
+            builder.append(' ');
+        }
+        return builder.toString();
+    }
+
+    private static boolean contains(String haystack, String keyword) {
+        if (TextUtils.isEmpty(keyword)) {
+            return false;
+        }
+        if (keyword.length() <= 3) {
+            return haystack.contains(" " + keyword + " ");
+        }
+        return haystack.contains(keyword);
+    }
+}

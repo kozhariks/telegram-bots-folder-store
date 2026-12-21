@@ -6,10 +6,10 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 * Android: the folder tab already names the screen, so there is no Apps / Edit header  
 * Android: a long press on an app icon opens the bot chat. Hold an empty spot for about three seconds to enter edit mode. Icons shrink slightly and show a minus badge. Готово or a tap on an empty spot leaves edit mode. Drag an app onto the bottom dock to pin it, and drag a dock app back onto the grid to unpin it  
 * Android: in edit mode, press and hold an icon, then drag it onto a group to move it there, or onto an empty cell to place it there  
-* iOS long-press still opens the bot chat  
+* iOS: a long press on an app icon opens the bot chat. Hold an empty spot for about two seconds to enter edit mode. Готово or a tap on an empty spot leaves edit mode. In edit mode, drag an icon onto a group, an empty cell, or the dock. A full dock of four apps accepts a fifth. A long press on a group opens Изменить группу: Обычный / Увеличенный / XXL and Квадрат / Плашка. The minus badge asks Удалить и заблокировать, or removes the folder and returns its apps. Search finds Мои приложения and bots from В магазине. A horizontal swipe changes folders, and edit mode keeps that swipe off  
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  
 * A group opens by expanding from its icon, like an iPhone folder. **Settings → iPhone-style groups** turns that motion off  
-* iOS keeps a blurred dock of recent apps at the bottom  
+* The dock holds up to 5 pinned apps  
 * Unread badges on icons and groups  
 * Toggle in settings (on by default)
 
@@ -43,7 +43,7 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * Android wallpaper chosen for the bots home is separate from the in-chat background and covers the chat list screen, including the header. The same lighten or darken tone is used on the apps home and on the chat folders. The gallery marks the wallpaper already chosen. On the wallpaper preview, above Установить обои, a Светлее / Темнее slider lightens or darkens it.
 * An opened group expands from its icon and closes back into that icon. A long list stays inside the glass panel and scrolls. The panel is translucent glass, so the home screen stays visible through it. In edit mode a tap inside the group does not open the app. In edit mode a long press lifts the app out of the group so it can be dropped on the desktop or on another group.
 * The dock sits above the system gesture area on the bots home screen, with a solid fill and the same margin on the sides and bottom. The tab bar and action buttons hide as soon as the switch to this screen starts. Names stay on one line. In edit mode the empty cells follow the same columns and icon positions as the apps. Inside an open group the minus badge stays fully visible.  
-* iOS dock: up to 4 recent apps, pinned to the bottom.
+* iOS dock: up to 5 pinned apps. Drag an app onto the dock to pin it, and drag a dock app back onto the grid to unpin it.
 
 ## Repository
 
@@ -61,8 +61,9 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 | File | What |
 |---|---|
 | `ChatListUI/Sources/BotsFolderStoreHelper.swift` | Detect bots-only filter |
-| `ChatListUI/Sources/BotsFolderStoreCatalog.swift` | Purpose groups, dock, and saved layout |
-| `ChatListUI/Sources/BotsFolderStoreNode.swift` | Home screen, groups, badges, tap / long-press |
+| `ChatListUI/Sources/BotsFolderStoreCatalog.swift` | Purpose groups, dock, home order, shapes, and saved layout |
+| `ChatListUI/Sources/BotsFolderStoreNode.swift` | Home screen, groups, dock, edit, drag, search, tap / long-press |
+| `ChatListUI/Sources/ChatListControllerNode.swift` | Folder swipe stays off while the bots home is in edit mode |
 
 Hooks (see patch): `ChatListV2PageView` and `ChatListContainerItemNode` (embed / show-hide), `ChatSettings` (`botsFolderStoreMode`), `ThemeSettingsController` (settings switch). Telegram 13.5 opens the chat list through `ChatListV2Screen`, so the home screen has to be attached there.
 

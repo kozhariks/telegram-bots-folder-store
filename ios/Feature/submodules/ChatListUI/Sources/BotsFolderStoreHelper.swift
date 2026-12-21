@@ -23,4 +23,7 @@ public enum BotsFolderStoreHelper {
             && !isSearching
             && !isEditing
     }
+
+    /// Home-screen edit mode. Folder swipes stay off until editing ends.
+    public static var blocksFolderSwipe = false
 }

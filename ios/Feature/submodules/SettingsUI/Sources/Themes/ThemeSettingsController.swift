@@ -115,6 +115,7 @@ public enum ThemeSettingsEntryTag: ItemListItemTag {
     case sendWithCmdEnter
     case tapForNextMedia
     case botsFolderStoreMode
+    case botsFolderIphoneFolders
     case nightMode
     case edit
     
@@ -149,6 +150,8 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
     case showNextMediaOnTapInfo(PresentationTheme, String)
     case botsFolderStoreMode(PresentationTheme, String, Bool)
     case botsFolderStoreModeInfo(PresentationTheme, String)
+    case botsFolderIphoneFolders(PresentationTheme, String, Bool)
+    case botsFolderIphoneFoldersInfo(PresentationTheme, String)
     
     var section: ItemListSectionId {
         switch self {
@@ -162,7 +165,7 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 return ThemeSettingsControllerSection.icon.rawValue
             case .powerSaving, .stickersAndEmoji:
                 return ThemeSettingsControllerSection.message.rawValue
-            case .otherHeader, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo, .botsFolderStoreMode, .botsFolderStoreModeInfo:
+            case .otherHeader, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo, .botsFolderStoreMode, .botsFolderStoreModeInfo, .botsFolderIphoneFolders, .botsFolderIphoneFoldersInfo:
                 return ThemeSettingsControllerSection.other.rawValue
         }
     }
@@ -211,6 +214,10 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
             return 19
         case .botsFolderStoreModeInfo:
             return 20
+        case .botsFolderIphoneFolders:
+            return 21
+        case .botsFolderIphoneFoldersInfo:
+            return 22
         }
     }
     
@@ -342,6 +349,18 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 } else {
                     return false
                 }
+            case let .botsFolderIphoneFolders(lhsTheme, lhsTitle, lhsValue):
+                if case let .botsFolderIphoneFolders(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
+                    return true
+                } else {
+                    return false
+                }
+            case let .botsFolderIphoneFoldersInfo(lhsTheme, lhsText):
+                if case let .botsFolderIphoneFoldersInfo(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                    return true
+                } else {
+                    return false
+                }
         }
     }
     
@@ -437,6 +456,12 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                     arguments.toggleBotsFolderStoreMode(value)
                 }, tag: ThemeSettingsEntryTag.botsFolderStoreMode)
             case let .botsFolderStoreModeInfo(_, text):
+                return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+            case let .botsFolderIphoneFolders(_, title, value):
+                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                    UserDefaults.standard.set(value, forKey: "botsFolderStore.iphoneFolders")
+                }, tag: ThemeSettingsEntryTag.botsFolderIphoneFolders)
+            case let .botsFolderIphoneFoldersInfo(_, text):
                 return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }
     }
@@ -546,7 +571,10 @@ private func themeSettingsControllerEntries(
     entries.append(.showNextMediaOnTap(presentationData.theme, strings.Appearance_ShowNextMediaOnTap, mediaSettings.showNextMediaOnTap))
     entries.append(.showNextMediaOnTapInfo(presentationData.theme, strings.Appearance_ShowNextMediaOnTapInfo))
     entries.append(.botsFolderStoreMode(presentationData.theme, "Mini App home screen", chatSettings.botsFolderStoreMode))
-    entries.append(.botsFolderStoreModeInfo(presentationData.theme, "Show bots folder as an app grid. Tap opens chat, long-press opens Mini App."))
+    entries.append(.botsFolderStoreModeInfo(presentationData.theme, "Show bots folder as a home screen. Tap opens the Mini App, long-press opens the chat. Hold an empty spot to edit."))
+    let iphoneFolders = UserDefaults.standard.object(forKey: "botsFolderStore.iphoneFolders") == nil ? true : UserDefaults.standard.bool(forKey: "botsFolderStore.iphoneFolders")
+    entries.append(.botsFolderIphoneFolders(presentationData.theme, "iPhone-style groups", iphoneFolders))
+    entries.append(.botsFolderIphoneFoldersInfo(presentationData.theme, "Open a group by expanding it from its icon. Turn off to open the group without that motion."))
     
     return entries
 }

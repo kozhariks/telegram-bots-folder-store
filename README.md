@@ -58,13 +58,13 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 | `ChatListUI/Sources/BotsFolderStoreCatalog.swift` | Purpose groups, dock, and saved layout |
 | `ChatListUI/Sources/BotsFolderStoreNode.swift` | Home screen, groups, badges, tap / long-press |
 
-Hooks (see patch): `ChatListContainerItemNode` (embed / show-hide), `ChatSettings` (`botsFolderStoreMode`), `ThemeSettingsController` (settings switch).
+Hooks (see patch): `ChatListV2PageView` and `ChatListContainerItemNode` (embed / show-hide), `ChatSettings` (`botsFolderStoreMode`), `ThemeSettingsController` (settings switch). Telegram 13.5 opens the chat list through `ChatListV2Screen`, so the home screen has to be attached there.
 
-Base commit: `24638bc69bd083981b178dd1e7f921eebbf7fc46` (TelegramMessenger/Telegram-iOS).
+Base commit: `4334a025cfdfcbf10ed5d98d5f07914797e7c19f` (TelegramMessenger/Telegram-iOS).
 
 ```sh
 cd Telegram-iOS
-git checkout 24638bc69bd083981b178dd1e7f921eebbf7fc46
+git checkout 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
 cp -R /path/to/this-repo/ios/Feature/submodules/ submodules/
 git apply /path/to/this-repo/ios/Integration/telegram-ios.patch
 ```
@@ -83,11 +83,11 @@ CI produces an unsigned **debug** IPA on Xcode 26.6 (`debug_arm64`); tip release
 
 Hooks (see patch): `DialogsActivity` (attach / padding / chrome sync), `ThemeActivity` (settings row).
 
-Base commit: `f32ffeec763f0bdbf4bec25b52d654f77bff733d` (DrKLO/Telegram).
+Base commit: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7` (DrKLO/Telegram).
 
 ```sh
 cd Telegram
-git checkout f32ffeec763f0bdbf4bec25b52d654f77bff733d
+git checkout 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
 cp -R /path/to/this-repo/android/Feature/TMessagesProj/ TMessagesProj/
 git apply /path/to/this-repo/android/Integration/telegram-android.patch
 ```

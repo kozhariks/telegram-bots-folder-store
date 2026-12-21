@@ -12,7 +12,7 @@ import LocalizedPeerData
 /// iOS-style Mini App home screen.
 /// Tap an icon to open the Mini App. Long-press opens the chat.
 /// A group expands from its icon when iPhone-style groups are on.
-final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
     private struct Item: Equatable {
         let peer: EnginePeer
         let unread: Int
@@ -23,8 +23,8 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
 
     private let context: AccountContext
     private var presentationData: PresentationData
-    var openBotChat: ((EnginePeer) -> Void)?
-    var openBotApp: ((EnginePeer) -> Void)?
+    public var openBotChat: ((EnginePeer) -> Void)?
+    public var openBotApp: ((EnginePeer) -> Void)?
 
     private let emptyLabel = ImmediateTextNode()
     private let editButton = UIButton(type: .system)
@@ -43,7 +43,7 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
     private static let spacing: CGFloat = 14
     private static let dockLimit = 4
 
-    init(context: AccountContext, presentationData: PresentationData) {
+    public init(context: AccountContext, presentationData: PresentationData) {
         self.context = context
         self.presentationData = presentationData
         self.state = BotsFolderStoreCatalog.load(accountId: context.account.peerId.toInt64())
@@ -58,7 +58,7 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
 
     deinit { self.disposable?.dispose() }
 
-    override func didLoad() {
+    override public func didLoad() {
         super.didLoad()
         let layout = UICollectionViewFlowLayout()
         layout.minimumInteritemSpacing = Self.spacing
@@ -93,7 +93,7 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
         self.reload()
     }
 
-    func updatePresentationData(_ presentationData: PresentationData) {
+    public func updatePresentationData(_ presentationData: PresentationData) {
         self.presentationData = presentationData
         self.updateEmptyText()
         self.collectionView?.reloadData()
@@ -103,7 +103,7 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
         }
     }
 
-    func updateLayout(size: CGSize, insets: UIEdgeInsets, transition: ContainedViewLayoutTransition) {
+    public func updateLayout(size: CGSize, insets: UIEdgeInsets, transition: ContainedViewLayoutTransition) {
         self.validLayout = (size, insets)
         let dockHeight: CGFloat = 86
         let dockFrame = CGRect(x: 16, y: size.height - insets.bottom - dockHeight - 8, width: size.width - 32, height: dockHeight)
@@ -128,7 +128,7 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
         self.editButton.setTitleColor(self.presentationData.theme.list.itemAccentColor, for: .normal)
     }
 
-    func reload() {
+    public func reload() {
         self.disposable?.dispose()
         let context = self.context
         self.disposable = (combineLatest(queue: .mainQueue(), context.engine.peers.recentApps(), context.account.viewTracker.tailChatListView(groupId: .root, count: 200))
@@ -231,28 +231,34 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
         )
     }
 
-    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+    public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         self.visibleGroups().count
     }
 
-    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+    public func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: BotsFolderGroupCell.reuseId, for: indexPath) as! BotsFolderGroupCell
         let group = self.visibleGroups()[indexPath.item]
         let members = self.members(of: group.id)
         cell.configure(
             context: self.context,
             presentationData: self.presentationData,
-            title: group.title,
+            title: members.count == 1 ? (members[0].peer.compactDisplayTitle) : group.title,
             preview: members.prefix(9).map { $0.peer },
             unread: members.reduce(0) { $0 + $1.unread },
-            large: BotsFolderStoreCatalog.shape(for: group.id, state: self.state) == "large",
-            editing: self.editingLayout
+            large: members.count > 1 && BotsFolderStoreCatalog.shape(for: group.id, state: self.state) == "large",
+            editing: self.editingLayout,
+            singleApp: members.count == 1
         )
         return cell
     }
 
-    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+    public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         let group = self.visibleGroups()[indexPath.item]
+        let members = self.members(of: group.id)
+        if members.count == 1, !self.editingLayout {
+            self.openBotApp?(members[0].peer)
+            return
+        }
         if self.editingLayout {
             self.state.shapes[group.id] = BotsFolderStoreCatalog.shape(for: group.id, state: self.state) == "large" ? "compact" : "large"
             self.persist()
@@ -261,7 +267,7 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
         self.openGroup(group, from: collectionView.cellForItem(at: indexPath))
     }
 
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
+    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let width = collectionView.bounds.width
         let available = max(1, width - Self.inset * 2 - Self.spacing * (Self.columns - 1))
         let side = floor(available / Self.columns)
@@ -272,7 +278,7 @@ final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICo
         return CGSize(width: side, height: side + 28)
     }
 
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, insetForSectionAt section: Int) -> UIEdgeInsets {
+    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, insetForSectionAt section: Int) -> UIEdgeInsets {
         UIEdgeInsets(top: 8, left: Self.inset, bottom: 8, right: Self.inset)
     }
 
@@ -310,13 +316,15 @@ private final class BotsFolderGroupOverlay: UIView {
         self.icons.forEach { $0.removeFromSuperview() }
         self.icons = items.map { item in
             let icon = BotsFolderIconView()
-            icon.configure(context: context, presentationData: presentationData, peer: item.0, unread: item.1, editing: false, showTitle: true)
             icon.onTap = { onOpenApp($0); onClose() }
             icon.onLongPress = { onOpenChat($0); onClose() }
             self.grid.addSubview(icon)
             return icon
         }
         self.layoutPanel(source: source, animated: false)
+        for (index, item) in items.enumerated() where index < self.icons.count {
+            self.icons[index].configure(context: context, presentationData: presentationData, peer: item.0, unread: item.1, editing: false, showTitle: true)
+        }
         self.dim.alpha = 0
         if zoom {
             self.panel.transform = CGAffineTransform(scaleX: 0.18, y: 0.18)
@@ -393,20 +401,26 @@ private final class BotsFolderGroupCell: UICollectionViewCell {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(context: AccountContext, presentationData: PresentationData, title: String, preview: [EnginePeer], unread: Int, large: Bool, editing: Bool) {
+    func configure(context: AccountContext, presentationData: PresentationData, title: String, preview: [EnginePeer], unread: Int, large: Bool, editing: Bool, singleApp: Bool = false) {
         self.titleLabel.text = title
         self.titleLabel.textColor = presentationData.theme.list.itemPrimaryTextColor
-        let plateSide = large ? min(self.bounds.width - 8, 132) : min(self.bounds.width - 8, 62)
-        self.plate.frame = CGRect(x: floor((self.bounds.width - (large ? self.bounds.width - 8 : plateSide)) / 2), y: 0, width: large ? self.bounds.width - 8 : plateSide, height: large ? 62 : plateSide)
-        let columns = large ? 6 : 3
-        let mini = floor((self.plate.bounds.width - 8) / CGFloat(columns))
+        let plateSide = singleApp ? min(self.bounds.width - 8, 60) : (large ? min(self.bounds.width - 8, 148) : min(self.bounds.width - 6, 68))
+        self.plate.frame = CGRect(x: floor((self.bounds.width - (large && !singleApp ? self.bounds.width - 8 : plateSide)) / 2), y: 0, width: large && !singleApp ? self.bounds.width - 8 : plateSide, height: large && !singleApp ? 68 : plateSide)
+        self.plate.layer.cornerRadius = singleApp ? 14 : 16
+        let columns = singleApp ? 1 : (large ? 6 : 3)
+        let inset: CGFloat = singleApp ? 0 : 5
+        let mini = singleApp ? self.plate.bounds.width : floor((self.plate.bounds.width - inset * 2) / CGFloat(columns))
         for index in 0 ..< self.icons.count {
             let icon = self.icons[index]
-            if index < preview.count && index < (large ? 6 : 9) && mini > 8 {
+            if index < preview.count && index < (singleApp ? 1 : (large ? 6 : 9)) && mini > 8 {
                 icon.isHidden = false
-                let column = index % columns
-                let row = index / columns
-                icon.frame = CGRect(x: 4 + CGFloat(column) * mini, y: 4 + CGFloat(row) * mini, width: mini - 2, height: mini - 2)
+                if singleApp {
+                    icon.frame = self.plate.bounds
+                } else {
+                    let column = index % columns
+                    let row = index / columns
+                    icon.frame = CGRect(x: inset + CGFloat(column) * mini, y: inset + CGFloat(row) * mini, width: mini - 2, height: mini - 2)
+                }
                 icon.configure(context: context, presentationData: presentationData, peer: preview[index], unread: 0, editing: false, showTitle: false)
             } else {
                 icon.isHidden = true
@@ -432,6 +446,10 @@ private final class BotsFolderIconView: UIView {
     var onTap: ((EnginePeer) -> Void)?
     var onLongPress: ((EnginePeer) -> Void)?
     private var peer: EnginePeer?
+    private var configuredContext: AccountContext?
+    private var configuredPresentation: PresentationData?
+    private var configuredUnread = 0
+    private var configuredShowTitle = false
     private let avatar = AvatarNode(font: avatarPlaceholderFont(size: 20))
     private let title = UILabel()
 
@@ -450,16 +468,29 @@ private final class BotsFolderIconView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     func configure(context: AccountContext, presentationData: PresentationData, peer: EnginePeer, unread: Int, editing: Bool, showTitle: Bool) {
-        _ = unread
         _ = editing
         self.peer = peer
-        let side = showTitle ? min(self.bounds.width, 52) : min(self.bounds.width, self.bounds.height)
-        self.avatar.frame = CGRect(x: floor((self.bounds.width - side) / 2), y: 0, width: side, height: side)
-        self.avatar.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: side, height: side))
-        self.title.isHidden = !showTitle
+        self.configuredContext = context
+        self.configuredPresentation = presentationData
+        self.configuredUnread = unread
+        self.configuredShowTitle = showTitle
         self.title.text = peer.compactDisplayTitle
         self.title.textColor = presentationData.theme.list.itemPrimaryTextColor
-        self.title.frame = CGRect(x: 0, y: side + 2, width: self.bounds.width, height: 24)
+        self.setNeedsLayout()
+        self.layoutIfNeeded()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let peer = self.peer, let context = self.configuredContext, let presentationData = self.configuredPresentation else {
+            return
+        }
+        let side = self.configuredShowTitle ? min(max(self.bounds.width, 1), 56) : min(max(self.bounds.width, 1), max(self.bounds.height, 1))
+        self.avatar.frame = CGRect(x: floor((self.bounds.width - side) / 2), y: 0, width: side, height: side)
+        self.avatar.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: max(side, 1), height: max(side, 1)))
+        self.title.isHidden = !self.configuredShowTitle
+        self.title.frame = CGRect(x: 0, y: side + 2, width: self.bounds.width, height: 28)
+        _ = self.configuredUnread
     }
 
     @objc private func tapped() { if let peer { self.onTap?(peer) } }

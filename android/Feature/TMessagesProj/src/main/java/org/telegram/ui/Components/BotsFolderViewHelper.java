@@ -36,6 +36,8 @@ public final class BotsFolderViewHelper {
     public static final String KEY_HOME_WALLPAPER = "home_wallpaper";
     public static final String KEY_HOME_WALLPAPER_BLUR = "home_wallpaper_blur";
     public static final String KEY_HOME_WALLPAPER_MOTION = "home_wallpaper_motion";
+    public static final String KEY_HOME_WALLPAPER_SLUG = "home_wallpaper_slug";
+    public static final String KEY_HOME_WALLPAPER_TONE = "home_wallpaper_tone";
     public static final String KEY_HOME_WALLPAPER_REV = "home_wallpaper_rev";
 
     private static boolean pickingFolderWallpaper;
@@ -107,7 +109,31 @@ public final class BotsFolderViewHelper {
         pickingFolderWallpaper = false;
     }
 
+    public static String getHomeWallpaperSlug() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs.getString(KEY_HOME_WALLPAPER_SLUG, "");
+    }
+
+    public static float getHomeWallpaperTone() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs.getFloat(KEY_HOME_WALLPAPER_TONE, 0f);
+    }
+
+    public static void setHomeWallpaperTone(float tone) {
+        if (tone < -1f) {
+            tone = -1f;
+        } else if (tone > 1f) {
+            tone = 1f;
+        }
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putFloat(KEY_HOME_WALLPAPER_TONE, tone).apply();
+    }
+
     public static boolean saveHomeWallpaperBitmap(Bitmap bitmap, boolean blur, boolean motion) {
+        return saveHomeWallpaperBitmap(bitmap, blur, motion, getHomeWallpaperSlug());
+    }
+
+    public static boolean saveHomeWallpaperBitmap(Bitmap bitmap, boolean blur, boolean motion, String slug) {
         if (bitmap == null || bitmap.isRecycled()) {
             return false;
         }
@@ -130,6 +156,7 @@ public final class BotsFolderViewHelper {
                     .putBoolean(KEY_HOME_WALLPAPER, true)
                     .putBoolean(KEY_HOME_WALLPAPER_BLUR, blur)
                     .putBoolean(KEY_HOME_WALLPAPER_MOTION, motion)
+                    .putString(KEY_HOME_WALLPAPER_SLUG, slug == null ? "" : slug)
                     .putInt(KEY_HOME_WALLPAPER_REV, prefs.getInt(KEY_HOME_WALLPAPER_REV, 0) + 1)
                     .apply();
             cachedWallpaper = null;
@@ -287,6 +314,12 @@ public final class BotsFolderViewHelper {
                 postInvalidateOnAnimation();
             } else {
                 canvas.drawBitmap(bitmap, src, dst, paint);
+            }
+            float tone = getHomeWallpaperTone();
+            if (tone > 0.01f) {
+                canvas.drawColor(((int) (tone * 190) << 24));
+            } else if (tone < -0.01f) {
+                canvas.drawColor(0x00FFFFFF | ((int) (-tone * 170) << 24));
             }
         }
     }

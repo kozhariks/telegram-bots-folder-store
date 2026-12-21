@@ -37,6 +37,7 @@ public final class BotsFolderStoreCatalog {
         public final ArrayList<Group> customGroups = new ArrayList<>();
         public ArrayList<Long> dock;
         public final HashMap<String, String> shapes = new HashMap<>();
+        public final HashMap<String, String> forms = new HashMap<>();
         public final HashMap<String, String> titles = new HashMap<>();
         public boolean iphoneFolders = true;
     }
@@ -82,6 +83,14 @@ public final class BotsFolderStoreCatalog {
             return shape;
         }
         return "compact";
+    }
+
+    public static String form(String groupId, State state) {
+        String form = state.forms.get(groupId);
+        if ("circle".equals(form) || "squircle".equals(form)) {
+            return form;
+        }
+        return "rounded";
     }
 
     public static int span(String groupId, State state) {
@@ -207,6 +216,14 @@ public final class BotsFolderStoreCatalog {
                     state.shapes.put(id, shapes.optString(id));
                 }
             }
+            JSONObject forms = json.optJSONObject("forms");
+            if (forms != null) {
+                Iterator<String> formKeys = forms.keys();
+                while (formKeys.hasNext()) {
+                    String id = formKeys.next();
+                    state.forms.put(id, forms.optString(id));
+                }
+            }
             JSONObject titles = json.optJSONObject("titles");
             if (titles != null) {
                 Iterator<String> titleKeys = titles.keys();
@@ -253,6 +270,11 @@ public final class BotsFolderStoreCatalog {
                 shapes.put(id, state.shapes.get(id));
             }
             json.put("shapes", shapes);
+            JSONObject forms = new JSONObject();
+            for (String id : state.forms.keySet()) {
+                forms.put(id, state.forms.get(id));
+            }
+            json.put("forms", forms);
             JSONObject titles = new JSONObject();
             for (String id : state.titles.keySet()) {
                 titles.put(id, state.titles.get(id));

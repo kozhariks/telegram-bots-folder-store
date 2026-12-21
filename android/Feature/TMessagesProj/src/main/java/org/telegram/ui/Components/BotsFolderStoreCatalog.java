@@ -39,6 +39,7 @@ public final class BotsFolderStoreCatalog {
         public final HashMap<String, String> shapes = new HashMap<>();
         public final HashMap<String, String> forms = new HashMap<>();
         public final HashMap<String, String> titles = new HashMap<>();
+        public final HashMap<String, ArrayList<Long>> orders = new HashMap<>();
         public boolean iphoneFolders = true;
     }
 
@@ -137,6 +138,31 @@ public final class BotsFolderStoreCatalog {
             }
         }
         return false;
+    }
+
+    public static void sortMembers(String groupId, ArrayList<TLRPC.User> members, State state) {
+        ArrayList<Long> order = state.orders.get(groupId);
+        if (order == null || order.isEmpty() || members.size() < 2) {
+            return;
+        }
+        members.sort((left, right) -> {
+            int leftIndex = order.indexOf(left.id);
+            int rightIndex = order.indexOf(right.id);
+            if (leftIndex < 0) {
+                leftIndex = Integer.MAX_VALUE;
+            }
+            if (rightIndex < 0) {
+                rightIndex = Integer.MAX_VALUE;
+            }
+            return Integer.compare(leftIndex, rightIndex);
+        });
+    }
+
+    public static void setOrder(String groupId, ArrayList<Long> ids, State state) {
+        if (TextUtils.isEmpty(groupId) || ids == null) {
+            return;
+        }
+        state.orders.put(groupId, new ArrayList<>(ids));
     }
 
     public static String groupId(TLRPC.User user, State state) {
@@ -240,6 +266,22 @@ public final class BotsFolderStoreCatalog {
             if (json.has("iphoneFolders")) {
                 state.iphoneFolders = json.optBoolean("iphoneFolders", true);
             }
+            JSONObject orders = json.optJSONObject("orders");
+            if (orders != null) {
+                Iterator<String> orderKeys = orders.keys();
+                while (orderKeys.hasNext()) {
+                    String id = orderKeys.next();
+                    JSONArray list = orders.optJSONArray(id);
+                    if (list == null) {
+                        continue;
+                    }
+                    ArrayList<Long> ids = new ArrayList<>();
+                    for (int i = 0; i < list.length(); i++) {
+                        ids.add(list.optLong(i));
+                    }
+                    state.orders.put(id, ids);
+                }
+            }
             if (json.has("dock") && !json.isNull("dock")) {
                 state.dock = new ArrayList<>();
                 JSONArray dock = json.optJSONArray("dock");
@@ -285,6 +327,18 @@ public final class BotsFolderStoreCatalog {
                 titles.put(id, state.titles.get(id));
             }
             json.put("titles", titles);
+            JSONObject orders = new JSONObject();
+            for (String id : state.orders.keySet()) {
+                JSONArray list = new JSONArray();
+                ArrayList<Long> ids = state.orders.get(id);
+                if (ids != null) {
+                    for (Long userId : ids) {
+                        list.put(userId);
+                    }
+                }
+                orders.put(id, list);
+            }
+            json.put("orders", orders);
             json.put("iphoneFolders", state.iphoneFolders);
             if (state.dock != null) {
                 JSONArray dock = new JSONArray();

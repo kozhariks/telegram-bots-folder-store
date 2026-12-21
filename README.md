@@ -38,10 +38,10 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * **Settings → Appearance / Chat settings → Mini App home screen**.
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
-* Android: opening the bots folder collapses search and stories, and the icons sit directly under the folder tabs. Pulling down brings search back. A vertical pull does not switch folders.
+* Android: opening the bots folder collapses search and stories, and the icons sit directly under the folder tabs. Pulling down brings search back. Search on this screen finds Mini Apps: **Мои приложения** are the ones already on the home screen, **В магазине** are bots from the Telegram catalog. A vertical pull does not switch folders.
 * Android grouping: hold an icon and drop it on a group, or on another icon to create a group. Long-press an empty spot to edit. On the bots home screen the photo and plus buttons stay hidden, the bottom tab bar hides, and the home grid is visible. A tap on a group opens it so an app can be dragged out onto the desktop. Long-press a group to open the size and shape sheet, titled Изменить группу: live preview, size tiles Обычный / Увеличенный / XXL, and form Скругление / Круг / Суперэллипс. Увеличенный shows three large icons and four small icons, matching the size tile.
-* Android wallpaper chosen for the bots home is separate from the in-chat background and covers the chat list screen, including the header. The gallery marks the wallpaper already chosen. On the wallpaper preview, next to blur and motion, a Светлее / Темнее slider lightens or darkens it. The same slider stays in Settings → Chat settings.
-* An opened group shows the apps inside, scrolls when they do not fit, and uses a translucent glass panel.
+* Android wallpaper chosen for the bots home is separate from the in-chat background and covers the chat list screen, including the header. The gallery marks the wallpaper already chosen. On the wallpaper preview, above Установить обои, a Светлее / Темнее slider lightens or darkens it.
+* An opened group expands from its icon and closes with the same motion. The panel is translucent glass, so the home screen stays visible through it. In edit mode a tap inside the group does not open the app. A long press can reorder apps inside the group, drag one onto the desktop, or drop it on another group.
 * The dock sits above the system gesture area on the bots home screen, and names stay on one line.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 

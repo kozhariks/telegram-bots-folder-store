@@ -43,6 +43,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
@@ -50,6 +51,7 @@ import org.telegram.ui.ActionBar.Theme;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 
 /**
  * Home-screen style grid of Mini Apps for a Bots folder.
@@ -88,11 +90,24 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private final BotsFolderViewHelper.FolderWallpaperView wallpaperView;
     private View draggedView;
     private View overlayView;
+    private View overlayPanel;
+    private LinearLayout overlayRows;
+    private String overlayGroupId;
+    private final ArrayList<TLRPC.User> overlayMembers = new ArrayList<>();
+    private TLRPC.User folderDragUser;
+    private boolean overlayClosing;
     private GridPlaceholderView gridPlaceholder;
     private TLRPC.User extractingUser;
     private AppIconCell extractGhost;
     private int highlightCell = -1;
     private Runnable onScrollInvalidate;
+    private boolean searchActive;
+    private String searchQuery = "";
+    private FrameLayout searchPanel;
+    private LinearLayout searchResults;
+    private int searchRequestId;
+    private final ArrayList<TLRPC.User> storeResults = new ArrayList<>();
+    private final Runnable storeSearchRunnable = this::runStoreSearch;
 
     private BotsFolderStoreCatalog.State state;
     private String openGroupId;
@@ -290,6 +305,17 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 112, Gravity.BOTTOM, 12, 0, 12, 8));
 
+        searchPanel = new FrameLayout(context);
+        searchPanel.setVisibility(GONE);
+        ScrollView searchScroll = new ScrollView(context);
+        searchScroll.setFillViewport(true);
+        searchResults = new LinearLayout(context);
+        searchResults.setOrientation(LinearLayout.VERTICAL);
+        searchResults.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(24));
+        searchScroll.addView(searchResults, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        searchPanel.addView(searchScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        addView(searchPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
         titleView.setVisibility(GONE);
         editView.setVisibility(GONE);
         backView.setVisibility(GONE);
@@ -426,6 +452,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         updateEmptyVisibility();
         updateHeader();
         layoutDock();
+        if (searchActive) {
+            renderSearchResults();
+        }
         syncScrollToOffset(scrollYOffset);
     }
 
@@ -461,6 +490,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 adapter.reload();
                 updateEmptyVisibility();
                 updateHeader();
+                if (searchActive) {
+                    renderSearchResults();
+                }
             }
             return;
         }
@@ -484,7 +516,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (dockView == null) {
             return;
         }
-        boolean show = openGroupId == null && !adapter.apps.isEmpty();
+        boolean show = openGroupId == null && !adapter.apps.isEmpty() && !searchActive;
         dockView.setVisibility(show ? VISIBLE : GONE);
         if (!show) {
             return;
@@ -537,8 +569,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     private void updateEmptyVisibility() {
         boolean empty = adapter.apps.isEmpty();
-        emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
-        gridView.setVisibility(empty ? View.GONE : View.VISIBLE);
+        emptyView.setVisibility(!searchActive && empty ? View.VISIBLE : View.GONE);
+        gridView.setVisibility(!searchActive && !empty ? View.VISIBLE : View.GONE);
+        if (searchPanel != null) {
+            searchPanel.setVisibility(searchActive ? View.VISIBLE : View.GONE);
+        }
         editView.setVisibility(View.GONE);
         titleView.setVisibility(View.GONE);
         backView.setVisibility(View.GONE);
@@ -660,6 +695,16 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (folderDragUser != null) {
+            if (ev.getAction() == MotionEvent.ACTION_MOVE) {
+                moveFolderDrag(ev.getRawX(), ev.getRawY());
+                return true;
+            }
+            if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+                finishFolderDrag(ev.getRawX(), ev.getRawY());
+                return true;
+            }
+        }
         if (extractingUser != null) {
             if (ev.getAction() == MotionEvent.ACTION_MOVE) {
                 moveExtract(ev.getRawX(), ev.getRawY());
@@ -676,7 +721,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     private void beginExtract(TLRPC.User user) {
         extractingUser = user;
-        closeOverlay();
+        closeOverlay(false);
         setEditing(true);
         extractGhost = new AppIconCell(getContext());
         extractGhost.setUser(user, unreadForUser(user.id));
@@ -725,6 +770,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             Entry dest = adapter.getEntry(position);
             if (dest != null && dest.type == Entry.GROUP && dest.groupId != null) {
                 state.overrides.put(String.valueOf(user.id), dest.groupId);
+                ArrayList<TLRPC.User> members = adapter.members(dest.groupId);
+                ArrayList<Long> order = new ArrayList<>();
+                for (int i = 0; i < members.size(); i++) {
+                    if (members.get(i).id != user.id) {
+                        order.add(members.get(i).id);
+                    }
+                }
+                order.add(user.id);
+                BotsFolderStoreCatalog.setOrder(dest.groupId, order, state);
                 persistAndRefresh();
                 return;
             }
@@ -761,10 +815,46 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private void closeOverlay() {
+        closeOverlay(overlayPanel != null);
+    }
+
+    private void closeOverlay(boolean animated) {
+        if (overlayView == null || overlayClosing) {
+            if (!animated) {
+                removeOverlayNow();
+            }
+            return;
+        }
+        final View root = overlayView;
+        final View panel = overlayPanel;
+        if (!animated || panel == null) {
+            removeOverlayNow();
+            return;
+        }
+        overlayClosing = true;
+        root.animate().alpha(0f).setDuration(220).start();
+        panel.animate().scaleX(0.82f).scaleY(0.82f).alpha(0f).setDuration(220).withEndAction(() -> {
+            if (overlayView == root) {
+                removeOverlayNow();
+            }
+        }).start();
+    }
+
+    private void removeOverlayNow() {
         if (overlayView != null) {
+            overlayView.animate().cancel();
+            if (overlayPanel != null) {
+                overlayPanel.animate().cancel();
+            }
             removeView(overlayView);
             overlayView = null;
         }
+        overlayPanel = null;
+        overlayRows = null;
+        overlayGroupId = null;
+        overlayMembers.clear();
+        overlayClosing = false;
+        folderDragUser = null;
         if (Build.VERSION.SDK_INT >= 31) {
             gridView.setRenderEffect(null);
         }
@@ -773,26 +863,22 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private GradientDrawable glassDrawable(int radiusDp) {
         GradientDrawable glass = new GradientDrawable();
         glass.setCornerRadius(AndroidUtilities.dp(radiusDp));
-        int base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        glass.setColor(Color.argb(230, Color.red(base), Color.green(base), Color.blue(base)));
-        glass.setStroke(AndroidUtilities.dp(1), 0x33FFFFFF);
+        boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        glass.setColor(dark ? 0x3DFFFFFF : 0x66FFFFFF);
+        glass.setStroke(AndroidUtilities.dp(1), 0x66FFFFFF);
         return glass;
     }
 
     private void openGroupOverlay(String groupId, View source) {
-        closeOverlay();
-        ArrayList<TLRPC.User> members = new ArrayList<>();
-        for (TLRPC.User user : adapter.apps) {
-            if (groupId.equals(BotsFolderStoreCatalog.groupId(user, state))) {
-                members.add(user);
-            }
-        }
+        closeOverlay(false);
+        overlayGroupId = groupId;
+        overlayMembers.clear();
+        overlayMembers.addAll(adapter.members(groupId));
         Context context = getContext();
         FrameLayout root = new FrameLayout(context);
-        root.setBackgroundColor(0x73000000);
+        root.setBackgroundColor(0x33000000);
         root.setClickable(true);
         int panelWidth = Math.min(getWidth() > 0 ? getWidth() - AndroidUtilities.dp(32) : AndroidUtilities.displaySize.x - AndroidUtilities.dp(32), AndroidUtilities.dp(360));
-        int cell = Math.max(AndroidUtilities.dp(68), (panelWidth - AndroidUtilities.dp(24)) / 4);
 
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -805,89 +891,341 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         title.setTypeface(AndroidUtilities.bold());
         title.setGravity(Gravity.CENTER);
-        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        title.setTextColor(0xFFFFFFFF);
+        title.setShadowLayer(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(1), 0x99000000);
         panel.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout rows = new LinearLayout(context);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(0, AndroidUtilities.dp(8), 0, 0);
+        overlayRows = rows;
+        fillOverlayRows(panelWidth);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(overlayMembers.size() > 8);
+        scroll.addView(rows, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int rowCount = Math.max(1, (overlayMembers.size() + 3) / 4);
+        int scrollHeight = Math.min(AndroidUtilities.dp(100) * Math.min(rowCount, 3) + AndroidUtilities.dp(8), AndroidUtilities.dp(320));
+        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scrollHeight));
+
+        FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        root.addView(panel, panelLp);
+        root.setOnClickListener(v -> {
+            if (folderDragUser == null && extractingUser == null) {
+                closeOverlay(true);
+            }
+        });
+        overlayView = root;
+        overlayPanel = panel;
+        addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (Build.VERSION.SDK_INT >= 31) {
+            gridView.setRenderEffect(RenderEffect.createBlurEffect(AndroidUtilities.dp(18), AndroidUtilities.dp(18), Shader.TileMode.CLAMP));
+        }
+        root.setAlpha(0f);
+        root.animate().alpha(1f).setDuration(240).start();
+        panel.setAlpha(0.15f);
+        if (source != null && BotsFolderViewHelper.isIphoneFolders()) {
+            panel.setScaleX(0.28f);
+            panel.setScaleY(0.28f);
+            panel.post(() -> {
+                int[] rootLoc = new int[2];
+                int[] sourceLoc = new int[2];
+                root.getLocationOnScreen(rootLoc);
+                source.getLocationOnScreen(sourceLoc);
+                float dx = sourceLoc[0] + source.getWidth() / 2f - (rootLoc[0] + panel.getLeft() + panel.getWidth() / 2f);
+                float dy = sourceLoc[1] + source.getHeight() / 2f - (rootLoc[1] + panel.getTop() + panel.getHeight() / 2f);
+                panel.setTranslationX(dx);
+                panel.setTranslationY(dy);
+                panel.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(280).start();
+            });
+        } else {
+            panel.setScaleX(0.92f);
+            panel.setScaleY(0.92f);
+            panel.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start();
+        }
+    }
+
+    private void fillOverlayRows(int panelWidth) {
+        if (overlayRows == null) {
+            return;
+        }
+        overlayRows.removeAllViews();
+        int cell = Math.max(AndroidUtilities.dp(68), (panelWidth - AndroidUtilities.dp(24)) / 4);
         LinearLayout row = null;
-        for (int i = 0; i < members.size(); i++) {
+        for (int i = 0; i < overlayMembers.size(); i++) {
             if (i % 4 == 0) {
-                row = new LinearLayout(context);
+                row = new LinearLayout(getContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_HORIZONTAL);
-                rows.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(100)));
+                overlayRows.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(100)));
             }
-            TLRPC.User user = members.get(i);
-            AppIconCell icon = new AppIconCell(context);
+            TLRPC.User user = overlayMembers.get(i);
+            AppIconCell icon = new AppIconCell(getContext());
+            icon.setTag(user);
             icon.setUser(user, unreadForUser(user.id));
             icon.setOnClickListener(v -> {
                 if (editingLayout) {
                     return;
                 }
-                closeOverlay();
+                closeOverlay(true);
                 if (callback != null) {
                     callback.onOpenBot(user);
                 }
             });
             icon.setOnLongClickListener(v -> {
                 if (editingLayout) {
-                    beginExtract(user);
+                    startFolderDrag(user);
                     return true;
                 }
-                closeOverlay();
+                closeOverlay(true);
                 if (callback != null) {
                     callback.onOpenBotChat(user);
                 }
                 return true;
             });
-            icon.setOnTouchListener((v, event) -> {
-                if (!editingLayout || extractingUser == null) {
-                    return false;
-                }
-                if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                    moveExtract(event.getRawX(), event.getRawY());
-                    return true;
-                }
-                if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                    finishExtract(event.getRawX(), event.getRawY());
-                    return true;
-                }
-                return true;
-            });
             row.addView(icon, new LinearLayout.LayoutParams(cell, AndroidUtilities.dp(100)));
         }
-        if (members.isEmpty()) {
-            TextView empty = new TextView(context);
+        if (overlayMembers.isEmpty()) {
+            TextView empty = new TextView(getContext());
             empty.setText("В этой группе пока нет приложений");
             empty.setGravity(Gravity.CENTER);
-            empty.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
-            rows.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(72)));
+            empty.setTextColor(0xEEFFFFFF);
+            overlayRows.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(72)));
         }
+    }
 
-        ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(false);
-        scroll.setVerticalScrollBarEnabled(members.size() > 8);
-        scroll.addView(rows, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        int rowCount = Math.max(1, (members.size() + 3) / 4);
-        int scrollHeight = Math.min(AndroidUtilities.dp(100) * Math.min(rowCount, 3) + AndroidUtilities.dp(8), AndroidUtilities.dp(320));
-        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scrollHeight));
+    private void startFolderDrag(TLRPC.User user) {
+        folderDragUser = user;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    }
 
-        FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        root.addView(panel, panelLp);
-        root.setOnClickListener(v -> closeOverlay());
-        overlayView = root;
-        addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (Build.VERSION.SDK_INT >= 31) {
-            gridView.setRenderEffect(RenderEffect.createBlurEffect(AndroidUtilities.dp(16), AndroidUtilities.dp(16), Shader.TileMode.CLAMP));
+    private void moveFolderDrag(float rawX, float rawY) {
+        if (folderDragUser == null || overlayPanel == null) {
+            return;
         }
-        if (BotsFolderViewHelper.isIphoneFolders() && source != null) {
-            panel.setScaleX(0.2f);
-            panel.setScaleY(0.2f);
-            panel.setAlpha(0.2f);
-            panel.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(280).start();
+        if (!pointInside(overlayPanel, rawX, rawY)) {
+            TLRPC.User user = folderDragUser;
+            folderDragUser = null;
+            beginExtract(user);
+            moveExtract(rawX, rawY);
+            return;
         }
+        TLRPC.User target = overlayUserAt(rawX, rawY);
+        if (target == null || target.id == folderDragUser.id) {
+            return;
+        }
+        int from = indexOfOverlayUser(folderDragUser.id);
+        int to = indexOfOverlayUser(target.id);
+        if (from < 0 || to < 0 || from == to) {
+            return;
+        }
+        TLRPC.User moved = overlayMembers.remove(from);
+        overlayMembers.add(to, moved);
+        int panelWidth = overlayPanel.getWidth() > 0 ? overlayPanel.getWidth() : AndroidUtilities.dp(320);
+        fillOverlayRows(panelWidth);
+    }
+
+    private void finishFolderDrag(float rawX, float rawY) {
+        if (extractingUser != null) {
+            finishExtract(rawX, rawY);
+            folderDragUser = null;
+            return;
+        }
+        if (folderDragUser != null && overlayGroupId != null) {
+            ArrayList<Long> order = new ArrayList<>();
+            for (int i = 0; i < overlayMembers.size(); i++) {
+                order.add(overlayMembers.get(i).id);
+            }
+            BotsFolderStoreCatalog.setOrder(overlayGroupId, order, state);
+            BotsFolderStoreCatalog.save(currentAccount, state);
+            adapter.rebuild();
+        }
+        folderDragUser = null;
+    }
+
+    private int indexOfOverlayUser(long id) {
+        for (int i = 0; i < overlayMembers.size(); i++) {
+            if (overlayMembers.get(i).id == id) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private TLRPC.User overlayUserAt(float rawX, float rawY) {
+        if (overlayRows == null) {
+            return null;
+        }
+        for (int r = 0; r < overlayRows.getChildCount(); r++) {
+            View row = overlayRows.getChildAt(r);
+            if (!(row instanceof LinearLayout)) {
+                continue;
+            }
+            LinearLayout line = (LinearLayout) row;
+            for (int i = 0; i < line.getChildCount(); i++) {
+                View child = line.getChildAt(i);
+                if (child.getTag() instanceof TLRPC.User && pointInside(child, rawX, rawY)) {
+                    return (TLRPC.User) child.getTag();
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean pointInside(View view, float rawX, float rawY) {
+        if (view == null || view.getWidth() <= 0) {
+            return false;
+        }
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        return rawX >= loc[0] && rawX <= loc[0] + view.getWidth() && rawY >= loc[1] && rawY <= loc[1] + view.getHeight();
+    }
+
+    public void setAppSearch(String query, boolean active) {
+        searchActive = active;
+        searchQuery = query == null ? "" : query.trim();
+        removeCallbacks(storeSearchRunnable);
+        if (!active) {
+            storeResults.clear();
+            searchRequestId++;
+            updateEmptyVisibility();
+            layoutDock();
+            return;
+        }
+        closeOverlay(false);
+        renderSearchResults();
+        updateEmptyVisibility();
+        layoutDock();
+        if (searchQuery.length() > 0) {
+            postDelayed(storeSearchRunnable, 280);
+        } else {
+            storeResults.clear();
+        }
+    }
+
+    private void runStoreSearch() {
+        final String query = searchQuery;
+        if (!searchActive || query.length() == 0) {
+            return;
+        }
+        final int requestId = ++searchRequestId;
+        TLRPC.TL_contacts_search req = new TLRPC.TL_contacts_search();
+        req.q = query;
+        req.limit = 30;
+        req.bots = true;
+        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (requestId != searchRequestId || !searchActive || !query.equals(searchQuery)) {
+                return;
+            }
+            storeResults.clear();
+            if (response instanceof TLRPC.TL_contacts_found) {
+                TLRPC.TL_contacts_found found = (TLRPC.TL_contacts_found) response;
+                MessagesController.getInstance(currentAccount).putUsers(found.users, false);
+                HashSet<Long> seen = new HashSet<>();
+                for (int i = 0; i < adapter.apps.size(); i++) {
+                    seen.add(adapter.apps.get(i).id);
+                }
+                addStoreUsers(found.my_results, seen);
+                addStoreUsers(found.results, seen);
+            }
+            renderSearchResults();
+        }));
+    }
+
+    private void addStoreUsers(ArrayList<TLRPC.Peer> peers, HashSet<Long> seen) {
+        if (peers == null) {
+            return;
+        }
+        for (int i = 0; i < peers.size(); i++) {
+            TLRPC.Peer peer = peers.get(i);
+            if (!(peer instanceof TLRPC.TL_peerUser)) {
+                continue;
+            }
+            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
+            if (user == null || !user.bot || seen.contains(user.id)) {
+                continue;
+            }
+            seen.add(user.id);
+            storeResults.add(user);
+        }
+    }
+
+    private void renderSearchResults() {
+        if (searchResults == null) {
+            return;
+        }
+        searchResults.removeAllViews();
+        ArrayList<TLRPC.User> mine = new ArrayList<>();
+        String needle = searchQuery.toLowerCase(Locale.US);
+        for (int i = 0; i < adapter.apps.size(); i++) {
+            TLRPC.User user = adapter.apps.get(i);
+            if (needle.length() == 0 || appMatches(user, needle)) {
+                mine.add(user);
+            }
+        }
+        addSearchSection("Мои приложения", mine, true);
+        if (searchQuery.length() > 0) {
+            addSearchSection("В магазине", storeResults, false);
+        }
+        if (mine.isEmpty() && storeResults.isEmpty()) {
+            TextView empty = new TextView(getContext());
+            empty.setText(searchQuery.length() == 0 ? "Введите название приложения" : "Ничего не найдено");
+            empty.setTextColor(0xEEFFFFFF);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, AndroidUtilities.dp(28), 0, 0);
+            searchResults.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+    }
+
+    private void addSearchSection(String title, ArrayList<TLRPC.User> users, boolean mine) {
+        if (users.isEmpty()) {
+            return;
+        }
+        TextView header = new TextView(getContext());
+        header.setText(title);
+        header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        header.setTypeface(AndroidUtilities.bold());
+        header.setTextColor(0xCCFFFFFF);
+        header.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(10), AndroidUtilities.dp(4), AndroidUtilities.dp(6));
+        searchResults.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        for (int i = 0; i < users.size(); i++) {
+            TLRPC.User user = users.get(i);
+            LinearLayout row = new LinearLayout(getContext());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(6));
+            AppIconCell icon = new AppIconCell(getContext());
+            icon.setUser(user, mine ? unreadForUser(user.id) : 0);
+            row.addView(icon, new LinearLayout.LayoutParams(AndroidUtilities.dp(64), AndroidUtilities.dp(84)));
+            TextView name = new TextView(getContext());
+            String label = UserObject.getUserName(user);
+            if (!TextUtils.isEmpty(user.username)) {
+                label = label + "\n@" + user.username;
+            }
+            name.setText(label);
+            name.setTextColor(0xFFFFFFFF);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            name.setPadding(AndroidUtilities.dp(8), 0, 0, 0);
+            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.setOnClickListener(v -> {
+                if (callback != null) {
+                    callback.onOpenBot(user);
+                }
+            });
+            searchResults.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+    }
+
+    private boolean appMatches(TLRPC.User user, String needle) {
+        String name = UserObject.getUserName(user);
+        if (name != null && name.toLowerCase(Locale.US).contains(needle)) {
+            return true;
+        }
+        if (user.username != null && user.username.toLowerCase(Locale.US).contains(needle)) {
+            return true;
+        }
+        return false;
     }
 
     private void applyWallpaper() {
@@ -904,7 +1242,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private void showShapePicker(String groupId) {
-        closeOverlay();
+        closeOverlay(false);
         final String[] selected = {BotsFolderStoreCatalog.shape(groupId, state)};
         final String[] selectedForm = {BotsFolderStoreCatalog.form(groupId, state)};
         ArrayList<TLRPC.User> preview = new ArrayList<>();
@@ -1301,6 +1639,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     result.add(user);
                 }
             }
+            BotsFolderStoreCatalog.sortMembers(groupId, result, state);
             return result;
         }
 

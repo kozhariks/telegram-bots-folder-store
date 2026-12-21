@@ -23,6 +23,7 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -77,8 +78,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private final TextView editView;
     private final FrameLayout dockView;
     private final AppIconCell[] dockCells = new AppIconCell[DOCK_LIMIT];
-    private final WallpaperView wallpaperView;
+    private final BotsFolderViewHelper.FolderWallpaperView wallpaperView;
     private View draggedView;
+    private View overlayView;
     private Runnable onScrollInvalidate;
 
     private BotsFolderStoreCatalog.State state;
@@ -101,7 +103,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         setFocusable(false);
         setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
 
-        wallpaperView = new WallpaperView(context);
+        wallpaperView = new BotsFolderViewHelper.FolderWallpaperView(context);
         addView(wallpaperView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         emptyView = new TextView(context);
@@ -227,13 +229,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         addView(editView, LayoutHelper.createFrame(64, HEADER_HEIGHT_DP, Gravity.RIGHT | Gravity.TOP, 0, 0, 8, 0));
 
         dockView = new FrameLayout(context);
-        dockView.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
+        dockView.setClipChildren(false);
+        dockView.setClipToPadding(false);
+        dockView.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(10));
         for (int i = 0; i < DOCK_LIMIT; i++) {
             AppIconCell cell = new AppIconCell(context);
             dockCells[i] = cell;
-            dockView.addView(cell, LayoutHelper.createFrame(72, 84, Gravity.LEFT | Gravity.TOP));
+            dockView.addView(cell, new LayoutParams(AndroidUtilities.dp(72), AndroidUtilities.dp(108)));
         }
-        addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM, 16, 0, 16, 12));
+        addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 128, Gravity.BOTTOM, 12, 0, 12, 8));
 
         titleView.setVisibility(GONE);
         editView.setVisibility(GONE);
@@ -257,7 +261,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         int left = AndroidUtilities.dp(12);
         int right = AndroidUtilities.dp(12);
         int gridTop = chromeTopPadding + AndroidUtilities.dp(8);
-        int gridBottom = chromeBottomPadding + AndroidUtilities.dp(118);
+        int gridBottom = chromeBottomPadding + AndroidUtilities.dp(148);
         if (dockView.getLayoutParams() instanceof LayoutParams) {
             LayoutParams dockLp = (LayoutParams) dockView.getLayoutParams();
             int dockBottom = chromeBottomPadding + AndroidUtilities.dp(8);
@@ -429,9 +433,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return;
         }
         ArrayList<Long> dock = dockIds();
-        int width = dockView.getWidth() > 0 ? dockView.getWidth() : AndroidUtilities.displaySize.x - AndroidUtilities.dp(32);
-        int cell = AndroidUtilities.dp(72);
-        int gap = Math.max(AndroidUtilities.dp(8), (width - cell * DOCK_LIMIT) / (DOCK_LIMIT + 1));
+        int width = dockView.getWidth() > 0 ? dockView.getWidth() : AndroidUtilities.displaySize.x - AndroidUtilities.dp(24);
+        int cell = Math.max(AndroidUtilities.dp(68), (width - AndroidUtilities.dp(16)) / DOCK_LIMIT);
+        int gap = Math.max(0, (width - cell * DOCK_LIMIT) / 2);
         for (int i = 0; i < DOCK_LIMIT; i++) {
             AppIconCell view = dockCells[i];
             if (i < dock.size()) {
@@ -455,10 +459,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     return true;
                 });
                 LayoutParams lp = (LayoutParams) view.getLayoutParams();
-                lp.leftMargin = gap + i * (cell + gap);
-                lp.topMargin = AndroidUtilities.dp(8);
+                lp.leftMargin = gap + i * cell;
+                lp.topMargin = AndroidUtilities.dp(6);
                 lp.width = cell;
-                lp.height = AndroidUtilities.dp(84);
+                lp.height = AndroidUtilities.dp(108);
+                lp.gravity = Gravity.LEFT | Gravity.TOP;
                 view.setLayoutParams(lp);
             } else {
                 view.setVisibility(GONE);
@@ -512,76 +517,106 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
     }
 
+    private void closeOverlay() {
+        if (overlayView != null) {
+            removeView(overlayView);
+            overlayView = null;
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            gridView.setRenderEffect(null);
+        }
+    }
+
+    private GradientDrawable glassDrawable(int radiusDp) {
+        GradientDrawable glass = new GradientDrawable();
+        glass.setCornerRadius(AndroidUtilities.dp(radiusDp));
+        int base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        glass.setColor(Color.argb(230, Color.red(base), Color.green(base), Color.blue(base)));
+        glass.setStroke(AndroidUtilities.dp(1), 0x33FFFFFF);
+        return glass;
+    }
+
     private void openGroupOverlay(String groupId, View source) {
+        closeOverlay();
         ArrayList<TLRPC.User> members = new ArrayList<>();
         for (TLRPC.User user : adapter.apps) {
             if (groupId.equals(BotsFolderStoreCatalog.groupId(user, state))) {
                 members.add(user);
             }
         }
-        Context context = dialogContext();
+        Context context = getContext();
         FrameLayout root = new FrameLayout(context);
         root.setBackgroundColor(0x73000000);
-        int panelWidth = Math.min(AndroidUtilities.displaySize.x - AndroidUtilities.dp(32), AndroidUtilities.dp(360));
-        int cell = Math.max(AndroidUtilities.dp(68), (panelWidth - AndroidUtilities.dp(28)) / 4);
-        android.widget.GridLayout grid = new android.widget.GridLayout(context);
-        grid.setColumnCount(4);
-        grid.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(12));
+        root.setClickable(true);
+        int panelWidth = Math.min(getWidth() > 0 ? getWidth() - AndroidUtilities.dp(32) : AndroidUtilities.displaySize.x - AndroidUtilities.dp(32), AndroidUtilities.dp(360));
+        int cell = Math.max(AndroidUtilities.dp(68), (panelWidth - AndroidUtilities.dp(24)) / 4);
+
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(glassDrawable(28));
+        panel.setClickable(true);
+        panel.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(12));
+
         TextView title = new TextView(context);
         title.setText(BotsFolderStoreCatalog.title(groupId, state));
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         title.setTypeface(AndroidUtilities.bold());
         title.setGravity(Gravity.CENTER);
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
-        android.widget.LinearLayout panel = new android.widget.LinearLayout(context);
-        panel.setOrientation(android.widget.LinearLayout.VERTICAL);
-        GradientDrawable glass = new GradientDrawable();
-        glass.setCornerRadius(AndroidUtilities.dp(28));
-        int base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        glass.setColor(Color.argb(214, Color.red(base), Color.green(base), Color.blue(base)));
-        glass.setStroke(AndroidUtilities.dp(1), 0x33FFFFFF);
-        panel.setBackground(glass);
-        panel.setClipToOutline(true);
-        panel.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 16, 16, 6));
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
-        for (TLRPC.User user : members) {
+        panel.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout rows = new LinearLayout(context);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(0, AndroidUtilities.dp(8), 0, 0);
+        LinearLayout row = null;
+        for (int i = 0; i < members.size(); i++) {
+            if (i % 4 == 0) {
+                row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_HORIZONTAL);
+                rows.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(100)));
+            }
+            TLRPC.User user = members.get(i);
             AppIconCell icon = new AppIconCell(context);
             icon.setUser(user, unreadForUser(user.id));
             icon.setOnClickListener(v -> {
+                closeOverlay();
                 if (callback != null) {
                     callback.onOpenBot(user);
                 }
             });
             icon.setOnLongClickListener(v -> {
+                closeOverlay();
                 if (callback != null) {
                     callback.onOpenBotChat(user);
                 }
                 return true;
             });
-            android.widget.GridLayout.LayoutParams cellLp = new android.widget.GridLayout.LayoutParams();
-            cellLp.width = cell;
-            cellLp.height = AndroidUtilities.dp(100);
-            grid.addView(icon, cellLp);
+            row.addView(icon, new LinearLayout.LayoutParams(cell, AndroidUtilities.dp(100)));
         }
+        if (members.isEmpty()) {
+            TextView empty = new TextView(context);
+            empty.setText("В этой папке пока нет приложений");
+            empty.setGravity(Gravity.CENTER);
+            empty.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
+            rows.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(72)));
+        }
+
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(members.size() > 8);
-        scroll.addView(grid, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        int rows = Math.max(1, (members.size() + 3) / 4);
-        int scrollHeight = Math.min(AndroidUtilities.dp(120) * Math.min(rows, 3), AndroidUtilities.dp(360));
-        panel.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, scrollHeight));
-        root.addView(panel, LayoutHelper.createFrame(panelWidth, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 16, 16, 16, 16));
-        builder.setView(root);
-        AlertDialog dialog = builder.create();
-        root.setOnClickListener(v -> dialog.dismiss());
-        panel.setOnClickListener(v -> {});
+        scroll.addView(rows, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int rowCount = Math.max(1, (members.size() + 3) / 4);
+        int scrollHeight = Math.min(AndroidUtilities.dp(100) * Math.min(rowCount, 3) + AndroidUtilities.dp(8), AndroidUtilities.dp(320));
+        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scrollHeight));
+
+        FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        root.addView(panel, panelLp);
+        root.setOnClickListener(v -> closeOverlay());
+        overlayView = root;
+        addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (Build.VERSION.SDK_INT >= 31) {
             gridView.setRenderEffect(RenderEffect.createBlurEffect(AndroidUtilities.dp(16), AndroidUtilities.dp(16), Shader.TileMode.CLAMP));
-            dialog.setOnDismissListener(d -> gridView.setRenderEffect(null));
-        }
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
         if (BotsFolderViewHelper.isIphoneFolders() && source != null) {
             panel.setScaleX(0.2f);
@@ -592,31 +627,150 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private void applyWallpaper() {
-        boolean wallpaper = BotsFolderViewHelper.isHomeWallpaper();
+        boolean wallpaper = BotsFolderViewHelper.isHomeWallpaper() && BotsFolderViewHelper.hasCustomWallpaper();
         wallpaperView.setVisibility(wallpaper ? VISIBLE : GONE);
         setBackgroundColor(wallpaper ? Color.TRANSPARENT : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-        if (Build.VERSION.SDK_INT >= 31) {
-            if (wallpaper && BotsFolderViewHelper.isHomeWallpaperBlur()) {
-                wallpaperView.setRenderEffect(RenderEffect.createBlurEffect(AndroidUtilities.dp(18), AndroidUtilities.dp(18), Shader.TileMode.CLAMP));
-            } else {
-                wallpaperView.setRenderEffect(null);
-            }
-        }
+        BotsFolderViewHelper.applyWallpaperBlur(wallpaperView);
         wallpaperView.invalidate();
     }
 
+    public void refreshAppearance() {
+        applyWallpaper();
+        updateColors();
+    }
+
     private void showShapePicker(String groupId) {
-        String current = BotsFolderStoreCatalog.shape(groupId, state);
-        AlertDialog.Builder builder = new AlertDialog.Builder(dialogContext(), resourcesProvider);
-        builder.setTitle(BotsFolderStoreCatalog.title(groupId, state));
-        builder.setItems(new CharSequence[]{"Normal", "Enlarged", "XXL"}, (dialog, which) -> {
-            String shape = which == 2 ? "xxl" : which == 1 ? "large" : "compact";
-            if (!shape.equals(current)) {
-                state.shapes.put(groupId, shape);
-                persistAndRefresh();
+        closeOverlay();
+        final String[] selected = {BotsFolderStoreCatalog.shape(groupId, state)};
+        ArrayList<TLRPC.User> preview = new ArrayList<>();
+        for (TLRPC.User user : adapter.apps) {
+            if (groupId.equals(BotsFolderStoreCatalog.groupId(user, state)) && preview.size() < 9) {
+                preview.add(user);
             }
+        }
+        Context context = getContext();
+        FrameLayout root = new FrameLayout(context);
+        root.setBackgroundColor(0x99000000);
+        root.setClickable(true);
+
+        LinearLayout sheet = new LinearLayout(context);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(glassDrawable(28));
+        sheet.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(18));
+        sheet.setClickable(true);
+
+        FrameLayout header = new FrameLayout(context);
+        TextView cancel = new TextView(context);
+        cancel.setText("✕");
+        cancel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        TextView headerTitle = new TextView(context);
+        headerTitle.setText("Изменить папку");
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        headerTitle.setTypeface(AndroidUtilities.bold());
+        headerTitle.setGravity(Gravity.CENTER);
+        headerTitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        TextView done = new TextView(context);
+        done.setText("✓");
+        done.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        done.setGravity(Gravity.CENTER);
+        done.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
+        header.addView(cancel, new FrameLayout.LayoutParams(AndroidUtilities.dp(40), AndroidUtilities.dp(40), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        header.addView(headerTitle, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(40), Gravity.CENTER));
+        header.addView(done, new FrameLayout.LayoutParams(AndroidUtilities.dp(40), AndroidUtilities.dp(40), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        sheet.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(44)));
+
+        EditText name = new EditText(context);
+        name.setText(BotsFolderStoreCatalog.title(groupId, state));
+        name.setSingleLine(true);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        name.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        name.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
+        name.setBackgroundColor(Color.TRANSPARENT);
+        name.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
+        GradientDrawable nameBg = new GradientDrawable();
+        nameBg.setCornerRadius(AndroidUtilities.dp(14));
+        nameBg.setColor(0x22FFFFFF);
+        name.setBackground(nameBg);
+        sheet.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        FrameLayout previewCard = new FrameLayout(context);
+        GradientDrawable previewBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF7B6CFF, 0xFF4EA1FF});
+        previewBg.setCornerRadius(AndroidUtilities.dp(22));
+        previewCard.setBackground(previewBg);
+        GroupFolderCell previewFolder = new GroupFolderCell(context);
+        previewCard.addView(previewFolder, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(168));
+        previewLp.topMargin = AndroidUtilities.dp(12);
+        sheet.addView(previewCard, previewLp);
+
+        TextView sizeLabel = new TextView(context);
+        sizeLabel.setText("Размер");
+        sizeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        sizeLabel.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
+        LinearLayout.LayoutParams sizeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sizeLp.topMargin = AndroidUtilities.dp(14);
+        sheet.addView(sizeLabel, sizeLp);
+
+        LinearLayout sizes = new LinearLayout(context);
+        sizes.setOrientation(LinearLayout.HORIZONTAL);
+        sizes.setGravity(Gravity.CENTER);
+        String[] shapeIds = {"compact", "large", "xxl"};
+        String[] shapeNames = {"Обычный", "Увеличенный", "XXL"};
+        TextView[] sizeButtons = new TextView[3];
+        Runnable refreshPreview = () -> {
+            previewFolder.setGroup(name.getText().toString(), preview, 0, selected[0]);
+            int previewWidth = "xxl".equals(selected[0]) ? AndroidUtilities.dp(168) : "large".equals(selected[0]) ? AndroidUtilities.dp(132) : AndroidUtilities.dp(84);
+            int previewHeight = "xxl".equals(selected[0]) ? AndroidUtilities.dp(150) : "large".equals(selected[0]) ? AndroidUtilities.dp(140) : AndroidUtilities.dp(108);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewFolder.getLayoutParams();
+            lp.width = previewWidth;
+            lp.height = previewHeight;
+            lp.gravity = Gravity.CENTER;
+            previewFolder.setLayoutParams(lp);
+            for (int i = 0; i < sizeButtons.length; i++) {
+                boolean on = shapeIds[i].equals(selected[0]);
+                sizeButtons[i].setTextColor(on ? Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider) : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+                GradientDrawable chip = new GradientDrawable();
+                chip.setCornerRadius(AndroidUtilities.dp(16));
+                chip.setColor(on ? 0x334EA1FF : 0x14FFFFFF);
+                chip.setStroke(AndroidUtilities.dp(on ? 2 : 1), on ? 0xFF4EA1FF : 0x33FFFFFF);
+                sizeButtons[i].setBackground(chip);
+            }
+        };
+        for (int i = 0; i < 3; i++) {
+            final String shape = shapeIds[i];
+            TextView button = new TextView(context);
+            button.setText(shapeNames[i]);
+            button.setGravity(Gravity.CENTER);
+            button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            button.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(16), AndroidUtilities.dp(6), AndroidUtilities.dp(16));
+            sizeButtons[i] = button;
+            button.setOnClickListener(v -> {
+                selected[0] = shape;
+                refreshPreview.run();
+            });
+            LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            buttonLp.leftMargin = AndroidUtilities.dp(4);
+            buttonLp.rightMargin = AndroidUtilities.dp(4);
+            sizes.addView(button, buttonLp);
+        }
+        sheet.addView(sizes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        refreshPreview.run();
+
+        cancel.setOnClickListener(v -> closeOverlay());
+        done.setOnClickListener(v -> {
+            state.shapes.put(groupId, selected[0]);
+            BotsFolderStoreCatalog.setTitle(groupId, name.getText().toString(), state);
+            persistAndRefresh();
+            closeOverlay();
         });
-        builder.show();
+        root.setOnClickListener(v -> closeOverlay());
+
+        int sheetWidth = Math.min(getWidth() > 0 ? getWidth() - AndroidUtilities.dp(24) : AndroidUtilities.displaySize.x - AndroidUtilities.dp(24), AndroidUtilities.dp(400));
+        root.addView(sheet, new FrameLayout.LayoutParams(sheetWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        overlayView = root;
+        addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private void toggleEdit() {
@@ -1051,23 +1205,6 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
     }
 
-    private class WallpaperView extends View {
-        WallpaperView(Context context) {
-            super(context);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            Drawable wallpaper = Theme.getCachedWallpaperNonBlocking();
-            if (wallpaper == null) {
-                canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-                return;
-            }
-            wallpaper.setBounds(0, 0, getWidth(), getHeight());
-            wallpaper.draw(canvas);
-        }
-    }
-
     private class AppIconCell extends FrameLayout {
         private final BackupImageView imageView;
         private final AvatarDrawable avatarDrawable = new AvatarDrawable();
@@ -1149,7 +1286,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(100), MeasureSpec.EXACTLY));
+            int height = MeasureSpec.getSize(heightMeasureSpec);
+            if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY || height <= 0) {
+                height = AndroidUtilities.dp(100);
+            }
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
         }
     }
 }

@@ -860,7 +860,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         if (members.isEmpty()) {
             TextView empty = new TextView(context);
-            empty.setText("В этой папке пока нет приложений");
+            empty.setText("В этой группе пока нет приложений");
             empty.setGravity(Gravity.CENTER);
             empty.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
             rows.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(72)));
@@ -891,11 +891,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private void applyWallpaper() {
-        boolean wallpaper = BotsFolderViewHelper.isHomeWallpaper() && BotsFolderViewHelper.hasCustomWallpaper();
-        wallpaperView.setVisibility(wallpaper ? VISIBLE : GONE);
+        // The chat list draws one full-screen wallpaper behind the header and the grid,
+        // so this view stays transparent and does not crop a second copy.
+        boolean wallpaper = BotsFolderViewHelper.isHomeWallpaperActive();
+        wallpaperView.setVisibility(GONE);
         setBackgroundColor(wallpaper ? Color.TRANSPARENT : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-        BotsFolderViewHelper.applyWallpaperBlur(wallpaperView);
-        wallpaperView.invalidate();
     }
 
     public void refreshAppearance() {
@@ -938,7 +938,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         cancel.setGravity(Gravity.CENTER);
         cancel.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         TextView headerTitle = new TextView(context);
-        headerTitle.setText("Изменить папку");
+        headerTitle.setText("Изменить группу");
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         headerTitle.setTypeface(AndroidUtilities.bold());
         headerTitle.setGravity(Gravity.CENTER);

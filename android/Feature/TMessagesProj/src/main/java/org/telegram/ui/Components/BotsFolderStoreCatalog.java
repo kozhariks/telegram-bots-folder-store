@@ -153,17 +153,13 @@ public final class BotsFolderStoreCatalog {
         return 1;
     }
 
-    /** Vertical plate height in home-grid cells: 2, 3 or 4. Three apps also take the fourth cell. */
+    /** Vertical plate height in home-grid cells: 2, 3 or 4. */
     public static int stackRows(String groupId, int memberCount, State state) {
         if (!"stack".equals(form(groupId, state))) {
             return 1;
         }
         String shape = shape(groupId, state);
-        int rows = "xxl".equals(shape) ? 4 : "large".equals(shape) ? 3 : 2;
-        if (memberCount >= 3) {
-            rows = Math.max(rows, 4);
-        }
-        return rows;
+        return "xxl".equals(shape) ? 4 : "large".equals(shape) ? 3 : 2;
     }
 
     public static String title(String groupId, State state) {

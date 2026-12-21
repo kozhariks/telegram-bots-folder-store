@@ -106,6 +106,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private long settleUserId;
     private float lastGridTouchX;
     private float lastGridTouchY;
+    private float lastTouchX;
+    private float lastTouchY;
     private String overlayGroupId;
     private final ArrayList<TLRPC.User> overlayMembers = new ArrayList<>();
     private TLRPC.User folderDragUser;
@@ -239,6 +241,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         gridView.setOnItemLongClickListener((view, position) -> {
             Entry entry = adapter.getEntry(position);
             if (!editingLayout) {
+                if (entry != null && entry.type == Entry.APP && entry.user != null && callback != null) {
+                    callback.onOpenBotChat(entry.user);
+                }
                 return true;
             }
             if (entry != null && entry.type == Entry.HOLD) {
@@ -579,6 +584,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 view.setOnLongClickListener(v -> {
                     if (editingLayout) {
                         beginExtract(bot);
+                        moveExtract(lastTouchX, lastTouchY);
                         return true;
                     }
                     if (callback != null) {
@@ -746,6 +752,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        lastTouchX = ev.getX();
+        lastTouchY = ev.getY();
         if (folderDragUser != null) {
             if (ev.getAction() == MotionEvent.ACTION_MOVE) {
                 moveFolderDrag(ev.getRawX(), ev.getRawY());
@@ -783,7 +791,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         } else if (ev.getAction() == MotionEvent.ACTION_MOVE && editHoldArmed) {
             float dx = ev.getX() - editHoldX;
             float dy = ev.getY() - editHoldY;
-            int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            int slop = AndroidUtilities.dp(24);
             if (dx * dx + dy * dy > slop * slop) {
                 cancelEditHold();
             }
@@ -802,12 +810,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     private void armEditHold(MotionEvent ev) {
         cancelEditHold();
-        if (editingLayout || overlayView != null || searchActive) {
+        if (editingLayout || overlayView != null || searchActive || touchOnHomeIcon(ev.getX(), ev.getY())) {
             return;
         }
         editHoldArmed = true;
         editHoldX = ev.getX();
         editHoldY = ev.getY();
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
         postDelayed(enterEditHold, EDIT_HOLD_MS);
     }
 
@@ -995,9 +1006,14 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         extractGhost.setUser(user, unreadForUser(user.id));
         int size = AndroidUtilities.dp(72);
         addView(extractGhost, new FrameLayout.LayoutParams(size, AndroidUtilities.dp(96)));
-        extractGhost.setScaleX(0.92f);
-        extractGhost.setScaleY(0.92f);
+        extractGhost.setScaleX(1.08f);
+        extractGhost.setScaleY(1.08f);
         extractGhost.setEditBadge(true);
+        extractGhost.setElevation(AndroidUtilities.dp(12));
+        moveExtract(lastTouchX, lastTouchY);
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
@@ -1005,11 +1021,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (extractGhost == null) {
             return;
         }
-        int[] loc = new int[2];
-        getLocationOnScreen(loc);
-        extractGhost.setX(rawX - loc[0] - extractGhost.getWidth() / 2f);
-        extractGhost.setY(rawY - loc[1] - extractGhost.getHeight() / 2f);
-        highlightCell = adapterPositionAt(rawX - loc[0], rawY - loc[1]);
+        float ghostW = extractGhost.getWidth() > 0 ? extractGhost.getWidth() : AndroidUtilities.dp(72);
+        float ghostH = extractGhost.getHeight() > 0 ? extractGhost.getHeight() : AndroidUtilities.dp(96);
+        extractGhost.setX(lastTouchX - ghostW / 2f);
+        extractGhost.setY(lastTouchY - ghostH / 2f);
+        highlightCell = adapterPositionAt(lastTouchX, lastTouchY);
         if (gridPlaceholder != null) {
             gridPlaceholder.invalidate();
         }
@@ -1029,10 +1045,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (user == null) {
             return;
         }
-        int[] loc = new int[2];
-        getLocationOnScreen(loc);
         closeOverlay(false);
-        dropHomeApp(user, rawX - loc[0], rawY - loc[1]);
+        dropHomeApp(user, lastTouchX, lastTouchY);
     }
 
     private void hideOverlayUser(long userId) {
@@ -1077,17 +1091,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         extractGhost.setUser(user, unreadForUser(user.id));
         int size = AndroidUtilities.dp(72);
         addView(extractGhost, new FrameLayout.LayoutParams(size, AndroidUtilities.dp(96)));
-        extractGhost.setScaleX(0.92f);
-        extractGhost.setScaleY(0.92f);
+        extractGhost.setScaleX(1.08f);
+        extractGhost.setScaleY(1.08f);
         extractGhost.setEditBadge(true);
-        if (source != null) {
-            int[] loc = new int[2];
-            int[] self = new int[2];
-            source.getLocationOnScreen(loc);
-            getLocationOnScreen(self);
-            extractGhost.setX(loc[0] - self[0]);
-            extractGhost.setY(loc[1] - self[1]);
-        }
+        extractGhost.setElevation(AndroidUtilities.dp(12));
+        moveExtract(lastTouchX, lastTouchY);
         if (getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(true);
         }
@@ -1112,9 +1120,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (user == null) {
             return;
         }
-        int[] loc = new int[2];
-        getLocationOnScreen(loc);
-        dropHomeApp(user, rawX - loc[0], rawY - loc[1]);
+        dropHomeApp(user, lastTouchX, lastTouchY);
     }
 
     private void dropHomeApp(TLRPC.User user, float x, float y) {
@@ -1127,7 +1133,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             int position = gridView.getChildAdapterPosition(target);
             Entry dest = adapter.getEntry(position);
             if (dest != null && dest.type == Entry.HOLD) {
-                dest = groupForHold(dest);
+                Entry group = groupForHold(dest);
+                View groupChild = group == null ? null : groupView(group.groupId);
+                if (groupChild instanceof GroupFolderCell
+                        && ((GroupFolderCell) groupChild).plateContains(x - gridView.getLeft() - groupChild.getX(), y - gridView.getTop() - groupChild.getY())) {
+                    dest = group;
+                } else {
+                    placeHomeApp(user, homeSlotAt(x, y));
+                    return;
+                }
             }
             if (dest != null && dest.type == Entry.GROUP && dest.groupId != null) {
                 state.overrides.put(String.valueOf(user.id), dest.groupId);
@@ -1140,7 +1154,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
                 order.add(user.id);
                 BotsFolderStoreCatalog.setOrder(dest.groupId, order, state);
+                settleGroupId = dest.groupId;
                 persistAndRefresh();
+                post(this::animateSettledGroup);
                 return;
             }
             if (dest != null && (dest.type == Entry.APP || dest.type == Entry.SPACER)) {
@@ -1163,44 +1179,33 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private int homeSlotAt(float x, float y) {
-        View target = gridView.findChildViewUnder(x - gridView.getLeft(), y - gridView.getTop());
-        if (target != null) {
-            int position = gridView.getChildAdapterPosition(target);
-            Entry dest = adapter.getEntry(position);
-            if (dest != null && (dest.type == Entry.APP || dest.type == Entry.SPACER)) {
-                return looseIndex(position);
-            }
-        }
-        int loose = 0;
-        int lastBottom = gridView.getPaddingTop() - gridView.computeVerticalScrollOffset();
-        for (int i = 0; i < adapter.entries.size(); i++) {
-            Entry entry = adapter.entries.get(i);
-            if (entry.type == Entry.APP || entry.type == Entry.SPACER) {
-                loose++;
-            }
-        }
+        float localX = x - gridView.getLeft();
+        float localY = y - gridView.getTop();
+        int bestPosition = -1;
+        float bestDistance = Float.MAX_VALUE;
         for (int i = 0; i < gridView.getChildCount(); i++) {
             View child = gridView.getChildAt(i);
-            lastBottom = Math.max(lastBottom, Math.round(child.getY() + child.getHeight()));
+            int position = gridView.getChildAdapterPosition(child);
+            Entry entry = adapter.getEntry(position);
+            if (entry == null || (entry.type != Entry.APP && entry.type != Entry.SPACER)) {
+                continue;
+            }
+            if (localX >= child.getX() && localX <= child.getX() + child.getWidth()
+                    && localY >= child.getY() && localY <= child.getY() + child.getHeight()) {
+                return looseIndex(position);
+            }
+            float dx = localX - (child.getX() + child.getWidth() / 2f);
+            float dy = localY - (child.getY() + child.getHeight() / 2f);
+            float distance = dx * dx + dy * dy;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestPosition = position;
+            }
         }
-        int width = gridView.getWidth() - gridView.getPaddingLeft() - gridView.getPaddingRight();
-        int cell = Math.max(1, width / COLUMNS);
-        int col = (int) ((x - gridView.getLeft() - gridView.getPaddingLeft()) / cell);
-        col = Math.max(0, Math.min(COLUMNS - 1, col));
-        float localY = y - gridView.getTop();
-        int extra = 0;
-        if (localY > lastBottom) {
-            extra = (int) ((localY - lastBottom) / AndroidUtilities.dp(100));
+        if (bestPosition >= 0) {
+            return looseIndex(bestPosition);
         }
-        int rowStart = loose % COLUMNS == 0 ? loose : loose - (loose % COLUMNS);
-        if (loose % COLUMNS == 0) {
-            rowStart = loose + extra * COLUMNS;
-        } else if (extra == 0) {
-            return Math.min(loose - 1, rowStart + col);
-        } else {
-            rowStart = loose + (COLUMNS - loose % COLUMNS) + (extra - 1) * COLUMNS;
-        }
-        return rowStart + col;
+        return 0;
     }
 
     private ArrayList<Long> homeSlots(ArrayList<TLRPC.User> looseApps) {
@@ -1287,6 +1292,23 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         settleUserId = user.id;
         persistAndRefresh();
         post(this::animateSettledIcon);
+    }
+
+    private String settleGroupId;
+
+    private void animateSettledGroup() {
+        if (settleGroupId == null) {
+            return;
+        }
+        View group = groupView(settleGroupId);
+        settleGroupId = null;
+        if (group == null) {
+            return;
+        }
+        group.animate().cancel();
+        group.setScaleX(1.08f);
+        group.setScaleY(1.08f);
+        group.animate().scaleX(1f).scaleY(1f).setDuration(220).start();
     }
 
     private void animateSettledIcon() {
@@ -1404,7 +1426,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
             }).start();
         } else {
-            panel.animate().scaleX(0.82f).scaleY(0.82f).alpha(0f).setDuration(220).withEndAction(() -> {
+            panel.animate().alpha(0f).setDuration(160).withEndAction(() -> {
                 if (overlayView == root) {
                     removeOverlayNow();
                 }
@@ -1535,10 +1557,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 panel.setAlpha(1f);
                 panel.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(380).start();
             } else {
-                panel.setScaleX(0.92f);
-                panel.setScaleY(0.92f);
-                panel.setAlpha(0.2f);
-                panel.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start();
+                panel.setScaleX(1f);
+                panel.setScaleY(1f);
+                panel.setTranslationX(0f);
+                panel.setTranslationY(0f);
+                panel.setAlpha(0f);
+                panel.animate().alpha(1f).setDuration(160).start();
             }
         });
     }
@@ -1579,7 +1603,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             });
             icon.setOnLongClickListener(v -> {
                 if (editingLayout) {
-                    startFolderDrag(user);
+                    beginExtract(user);
                     return true;
                 }
                 closeOverlay(true);
@@ -1964,11 +1988,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             int previewHeight = "xxl".equals(selected[0]) ? AndroidUtilities.dp(210) : "large".equals(selected[0]) ? AndroidUtilities.dp(200) : AndroidUtilities.dp(100);
             if ("stack".equals(selectedForm[0])) {
                 int rows = "xxl".equals(selected[0]) ? 4 : "large".equals(selected[0]) ? 3 : 2;
-                if (preview.size() >= 3) {
-                    rows = Math.max(rows, 4);
-                }
                 previewWidth = AndroidUtilities.dp(84);
-                previewHeight = AndroidUtilities.dp(rows * CELL_HEIGHT_DP);
+                previewHeight = AndroidUtilities.dp(rows * 56);
             }
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewFolder.getLayoutParams();
             lp.width = previewWidth;
@@ -1976,7 +1997,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             lp.gravity = Gravity.CENTER;
             previewFolder.setLayoutParams(lp);
             ViewGroup.LayoutParams cardLp = previewCard.getLayoutParams();
-            int cardHeight = Math.max(AndroidUtilities.dp(228), previewHeight + AndroidUtilities.dp(24));
+            int cardHeight = Math.max(AndroidUtilities.dp(168), previewHeight + AndroidUtilities.dp(24));
             if (cardLp.height != cardHeight) {
                 cardLp.height = cardHeight;
                 previewCard.setLayoutParams(cardLp);
@@ -2063,9 +2084,26 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         });
         root.setOnClickListener(v -> closeOverlay());
 
-        root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        ScrollView sheetScroll = new ScrollView(context);
+        sheetScroll.setFillViewport(false);
+        sheetScroll.setClickable(true);
+        sheetScroll.addView(sheet, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(sheetScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         overlayView = root;
         addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        sheetScroll.post(() -> {
+            if (overlayView != root || getHeight() <= 0) {
+                return;
+            }
+            int limit = Math.max(AndroidUtilities.dp(280), getHeight() - chromeTopPadding - AndroidUtilities.dp(12));
+            int height = Math.min(Math.max(sheet.getHeight(), sheetScroll.getHeight()), limit);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sheetScroll.getLayoutParams();
+            if (lp.height != height) {
+                lp.height = height;
+                lp.gravity = Gravity.BOTTOM;
+                sheetScroll.setLayoutParams(lp);
+            }
+        });
     }
 
     private void toggleEdit() {
@@ -2756,13 +2794,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             unreadCount = unread;
             this.shape = shape == null ? "compact" : shape;
             this.form = form == null ? "square" : form;
-            int previewCount = preview == null ? 0 : preview.size();
             stackRows = 1;
             if ("stack".equals(this.form)) {
                 stackRows = "xxl".equals(this.shape) ? 4 : "large".equals(this.shape) ? 3 : 2;
-                if (previewCount >= 3) {
-                    stackRows = Math.max(stackRows, 4);
-                }
             }
             nameView.setText(title);
             requestLayout();

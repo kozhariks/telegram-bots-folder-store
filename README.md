@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.6/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.6](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.6) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.7/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.7](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.7) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
@@ -39,7 +39,7 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
 * Android: opening the bots folder collapses search and stories, and the icons sit directly under the folder tabs. Pulling down brings search back. A vertical pull does not switch folders.
-* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. Long-press an empty spot to edit. In edit mode the photo and plus buttons hide, and a tap on a folder opens a sheet like the example: live preview, size tiles Обычный / Увеличенный / XXL, and form Скругление / Круг / Суперэллипс.
+* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. Long-press an empty spot to edit. In edit mode the photo and plus buttons hide, the home grid is visible, and a tap on a folder opens it so an app can be dragged out onto the desktop. Long-press a folder to open the size and shape sheet: live preview, size tiles Обычный / Увеличенный / XXL, and form Скругление / Круг / Суперэллипс.
 * Android folder wallpaper is separate from the chat background and shows only inside the bots folder. The gallery marks the wallpaper already chosen for folders. Settings → Chat settings has a slider to make that wallpaper lighter or darker. Blur and motion are chosen on the wallpaper preview.
 * An opened group shows the apps inside, scrolls when they do not fit, and uses a translucent glass panel.
 * The dock sits above the bottom bar, names stay on one line, and the photo and plus buttons sit above the dock.  

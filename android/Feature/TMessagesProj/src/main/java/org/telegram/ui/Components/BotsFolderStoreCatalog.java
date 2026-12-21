@@ -128,6 +128,8 @@ public final class BotsFolderStoreCatalog {
         }
     }
 
+    public static final String HOME = "home";
+
     public static boolean hasGroup(String groupId, State state) {
         for (Group group : groups(state)) {
             if (group.id.equals(groupId)) {
@@ -139,6 +141,9 @@ public final class BotsFolderStoreCatalog {
 
     public static String groupId(TLRPC.User user, State state) {
         String override = state.overrides.get(String.valueOf(user.id));
+        if (HOME.equals(override)) {
+            return HOME;
+        }
         if (override != null && hasGroup(override, state)) {
             return override;
         }

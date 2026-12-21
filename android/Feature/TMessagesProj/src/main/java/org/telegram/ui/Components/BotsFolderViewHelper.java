@@ -2,10 +2,27 @@ package org.telegram.ui.Components;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
+import android.net.Uri;
+import android.os.Build;
+import android.view.View;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
+import org.telegram.ui.ActionBar.Theme;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.Locale;
 
 /**
@@ -18,6 +35,10 @@ public final class BotsFolderViewHelper {
     public static final String KEY_IPHONE_FOLDERS = "iphone_folders";
     public static final String KEY_HOME_WALLPAPER = "home_wallpaper";
     public static final String KEY_HOME_WALLPAPER_BLUR = "home_wallpaper_blur";
+    public static final String KEY_HOME_WALLPAPER_REV = "home_wallpaper_rev";
+
+    private static Bitmap cachedWallpaper;
+    private static int cachedWallpaperRev = -1;
 
     private BotsFolderViewHelper() {
     }
@@ -64,6 +85,130 @@ public final class BotsFolderViewHelper {
     public static void toggleHomeWallpaperBlur() {
         SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         prefs.edit().putBoolean(KEY_HOME_WALLPAPER_BLUR, !isHomeWallpaperBlur()).apply();
+    }
+
+    public static File wallpaperFile() {
+        return new File(ApplicationLoader.applicationContext.getFilesDir(), "bots_folder_wallpaper.jpg");
+    }
+
+    public static boolean hasCustomWallpaper() {
+        File file = wallpaperFile();
+        return file.exists() && file.length() > 0;
+    }
+
+    public static Bitmap loadHomeWallpaperBitmap() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int rev = prefs.getInt(KEY_HOME_WALLPAPER_REV, 0);
+        if (cachedWallpaper != null && !cachedWallpaper.isRecycled() && cachedWallpaperRev == rev) {
+            return cachedWallpaper;
+        }
+        File file = wallpaperFile();
+        if (!file.exists()) {
+            cachedWallpaper = null;
+            cachedWallpaperRev = rev;
+            return null;
+        }
+        cachedWallpaper = BitmapFactory.decodeFile(file.getAbsolutePath());
+        cachedWallpaperRev = rev;
+        return cachedWallpaper;
+    }
+
+    public static boolean saveHomeWallpaper(Context context, Uri uri) {
+        if (context == null || uri == null) {
+            return false;
+        }
+        InputStream input = null;
+        FileOutputStream output = null;
+        try {
+            input = context.getContentResolver().openInputStream(uri);
+            Bitmap bitmap = BitmapFactory.decodeStream(input);
+            if (bitmap == null) {
+                return false;
+            }
+            int maxSide = Math.max(bitmap.getWidth(), bitmap.getHeight());
+            if (maxSide > 1920) {
+                float scale = 1920f / maxSide;
+                Bitmap scaled = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)), Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
+                if (scaled != bitmap) {
+                    bitmap.recycle();
+                    bitmap = scaled;
+                }
+            }
+            output = new FileOutputStream(wallpaperFile());
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output);
+            output.flush();
+            SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            prefs.edit()
+                    .putBoolean(KEY_HOME_WALLPAPER, true)
+                    .putInt(KEY_HOME_WALLPAPER_REV, prefs.getInt(KEY_HOME_WALLPAPER_REV, 0) + 1)
+                    .apply();
+            cachedWallpaper = null;
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        } finally {
+            try {
+                if (input != null) {
+                    input.close();
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                if (output != null) {
+                    output.close();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    public static void applyWallpaperBlur(View view) {
+        if (view == null || Build.VERSION.SDK_INT < 31) {
+            return;
+        }
+        if (isHomeWallpaper() && isHomeWallpaperBlur() && hasCustomWallpaper()) {
+            view.setRenderEffect(RenderEffect.createBlurEffect(AndroidUtilities.dp(18), AndroidUtilities.dp(18), Shader.TileMode.CLAMP));
+        } else {
+            view.setRenderEffect(null);
+        }
+    }
+
+    /** Wallpaper chosen for chat folders, independent of the in-chat background. */
+    public static class FolderWallpaperView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Rect src = new Rect();
+        private final RectF dst = new RectF();
+
+        public FolderWallpaperView(Context context) {
+            super(context);
+            setWillNotDraw(false);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (!isHomeWallpaper()) {
+                return;
+            }
+            Bitmap bitmap = loadHomeWallpaperBitmap();
+            if (bitmap == null || bitmap.isRecycled() || getWidth() == 0 || getHeight() == 0) {
+                canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+                return;
+            }
+            float viewRatio = getWidth() / (float) getHeight();
+            float imageRatio = bitmap.getWidth() / (float) bitmap.getHeight();
+            if (imageRatio > viewRatio) {
+                int width = Math.round(bitmap.getHeight() * viewRatio);
+                int left = (bitmap.getWidth() - width) / 2;
+                src.set(left, 0, left + width, bitmap.getHeight());
+            } else {
+                int height = Math.round(bitmap.getWidth() / viewRatio);
+                int top = (bitmap.getHeight() - height) / 2;
+                src.set(0, top, bitmap.getWidth(), top + height);
+            }
+            dst.set(0, 0, getWidth(), getHeight());
+            canvas.drawBitmap(bitmap, src, dst, paint);
+        }
     }
 
     /**

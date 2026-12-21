@@ -37,6 +37,7 @@ public final class BotsFolderStoreCatalog {
         public final ArrayList<Group> customGroups = new ArrayList<>();
         public ArrayList<Long> dock;
         public final HashMap<String, String> shapes = new HashMap<>();
+        public final HashMap<String, String> titles = new HashMap<>();
         public boolean iphoneFolders = true;
     }
 
@@ -95,12 +96,27 @@ public final class BotsFolderStoreCatalog {
     }
 
     public static String title(String groupId, State state) {
+        String custom = state.titles.get(groupId);
+        if (!TextUtils.isEmpty(custom)) {
+            return custom;
+        }
         for (Group group : groups(state)) {
             if (group.id.equals(groupId)) {
                 return group.title;
             }
         }
         return "Other";
+    }
+
+    public static void setTitle(String groupId, String title, State state) {
+        if (TextUtils.isEmpty(groupId)) {
+            return;
+        }
+        if (TextUtils.isEmpty(title)) {
+            state.titles.remove(groupId);
+        } else {
+            state.titles.put(groupId, title.trim());
+        }
     }
 
     public static boolean hasGroup(String groupId, State state) {
@@ -191,6 +207,14 @@ public final class BotsFolderStoreCatalog {
                     state.shapes.put(id, shapes.optString(id));
                 }
             }
+            JSONObject titles = json.optJSONObject("titles");
+            if (titles != null) {
+                Iterator<String> titleKeys = titles.keys();
+                while (titleKeys.hasNext()) {
+                    String id = titleKeys.next();
+                    state.titles.put(id, titles.optString(id));
+                }
+            }
             if (json.has("iphoneFolders")) {
                 state.iphoneFolders = json.optBoolean("iphoneFolders", true);
             }
@@ -229,6 +253,11 @@ public final class BotsFolderStoreCatalog {
                 shapes.put(id, state.shapes.get(id));
             }
             json.put("shapes", shapes);
+            JSONObject titles = new JSONObject();
+            for (String id : state.titles.keySet()) {
+                titles.put(id, state.titles.get(id));
+            }
+            json.put("titles", titles);
             json.put("iphoneFolders", state.iphoneFolders);
             if (state.dock != null) {
                 JSONArray dock = new JSONArray();

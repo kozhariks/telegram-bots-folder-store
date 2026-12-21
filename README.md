@@ -4,7 +4,7 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 
 * **Tap** an icon → open the Mini App  
 * Android: the folder tab already names the screen, so there is no Apps / Edit header  
-* Android: a pencil button sits next to the camera and compose buttons, only inside the bots folder. It turns edit mode on and off  
+* Android: a pencil button sits above the photo button, only inside the bots folder. It turns edit mode on and off  
 * Android: press and hold an icon, then drag it onto a folder to move it there, or onto another icon to make a new folder  
 * iOS long-press still opens the bot chat  
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  
@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.2/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug, 83 MB)* | [v0.4.2](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.2) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.3/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.3](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.3) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
@@ -38,9 +38,11 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * **Settings → Appearance / Chat settings → Mini App home screen**.
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
-* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil next to the bottom buttons starts and ends edit mode. In edit mode, tap a folder to choose Normal, Enlarged, or XXL.
-* Android home screen can draw the chat wallpaper, with an optional blur. Settings → Appearance has the wallpaper switch, blur switch, and wallpaper picker.
-* An opened group scrolls when it has more icons than fit, and the panel uses a translucent glass background.  
+* Android: opening the bots folder collapses search and stories, so the home screen starts fullscreen. Folder tabs stay visible.
+* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil sits above the photo button and starts or ends edit mode. In edit mode, tap a folder to rename it and choose Обычный, Увеличенный, or XXL, with a live preview.
+* Android folder wallpaper is separate from the chat background. Settings → Chat settings has the folder wallpaper switch, blur switch, and image picker. Turning blur off removes the blur.
+* An opened group shows the apps inside, scrolls when they do not fit, and uses a translucent glass panel.
+* The dock keeps app names fully visible.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository

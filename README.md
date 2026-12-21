@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.8/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.8](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.8) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.9/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.9](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.9) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
@@ -39,7 +39,7 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
 * Android: opening the bots folder collapses search and stories, and the icons sit directly under the folder tabs. Pulling down brings search back. A vertical pull does not switch folders.
-* Android grouping: hold an icon and drop it on a group, or on another icon to create a group. Long-press an empty spot to edit. On the bots home screen the photo and plus buttons stay hidden, the bottom tab bar hides, and the home grid is visible. A tap on a group opens it so an app can be dragged out onto the desktop. Long-press a group to open the size and shape sheet, titled Изменить группу: live preview, size tiles Обычный / Увеличенный / XXL, and form Скругление / Круг / Суперэллипс.
+* Android grouping: hold an icon and drop it on a group, or on another icon to create a group. Long-press an empty spot to edit. On the bots home screen the photo and plus buttons stay hidden, the bottom tab bar hides, and the home grid is visible. A tap on a group opens it so an app can be dragged out onto the desktop. Long-press a group to open the size and shape sheet, titled Изменить группу: live preview, size tiles Обычный / Увеличенный / XXL, and form Скругление / Круг / Суперэллипс. Увеличенный shows three large icons and four small icons, matching the size tile.
 * Android wallpaper chosen for the bots home is separate from the in-chat background and covers the chat list screen, including the header. The gallery marks the wallpaper already chosen. On the wallpaper preview, next to blur and motion, a Светлее / Темнее slider lightens or darkens it. The same slider stays in Settings → Chat settings.
 * An opened group shows the apps inside, scrolls when they do not fit, and uses a translucent glass panel.
 * The dock sits above the system gesture area on the bots home screen, and names stay on one line.  

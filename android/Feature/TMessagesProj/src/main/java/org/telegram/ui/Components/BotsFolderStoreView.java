@@ -996,8 +996,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         TextView[] formButtons = new TextView[3];
         Runnable refreshPreview = () -> {
             previewFolder.setGroup(name.getText().toString(), preview, 0, selected[0], selectedForm[0]);
-            int previewWidth = "xxl".equals(selected[0]) ? AndroidUtilities.dp(168) : "large".equals(selected[0]) ? AndroidUtilities.dp(132) : AndroidUtilities.dp(84);
-            int previewHeight = "xxl".equals(selected[0]) ? AndroidUtilities.dp(150) : "large".equals(selected[0]) ? AndroidUtilities.dp(140) : AndroidUtilities.dp(108);
+            int previewWidth = "xxl".equals(selected[0]) ? AndroidUtilities.dp(168) : "large".equals(selected[0]) ? AndroidUtilities.dp(156) : AndroidUtilities.dp(84);
+            int previewHeight = "xxl".equals(selected[0]) ? AndroidUtilities.dp(150) : "large".equals(selected[0]) ? AndroidUtilities.dp(168) : AndroidUtilities.dp(108);
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewFolder.getLayoutParams();
             lp.width = previewWidth;
             lp.height = previewHeight;
@@ -1588,8 +1588,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             this.form = form == null ? "rounded" : form;
             nameView.setText(title);
             requestLayout();
+            int slots = "large".equals(this.shape) ? 7 : 9;
             for (int i = 0; i < 9; i++) {
-                if (preview != null && i < preview.size()) {
+                if (preview != null && i < preview.size() && i < slots) {
                     images[i].setVisibility(View.VISIBLE);
                     avatars[i].setInfo(currentAccount, preview.get(i));
                     images[i].setForUserOrChat(preview.get(i), avatars[i]);
@@ -1607,7 +1608,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if ("xxl".equals(shape)) {
                 plateSize = Math.min(width - AndroidUtilities.dp(24), AndroidUtilities.dp(168));
             } else if ("large".equals(shape)) {
-                plateSize = Math.min(width - AndroidUtilities.dp(20), AndroidUtilities.dp(132));
+                plateSize = Math.min(width - AndroidUtilities.dp(16), AndroidUtilities.dp(156));
             } else {
                 plateSize = AndroidUtilities.dp(64);
             }
@@ -1615,6 +1616,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             int plateTop = AndroidUtilities.dp(4);
             plate.layout(plateLeft, plateTop, plateLeft + plateSize, plateTop + plateSize);
             nameView.layout(AndroidUtilities.dp(4), plateTop + plateSize + AndroidUtilities.dp(4), width - AndroidUtilities.dp(4), bottom - top);
+            if ("large".equals(shape)) {
+                layoutLargeIcons(plateLeft, plateTop, plateSize);
+                return;
+            }
             int gap = Math.max(AndroidUtilities.dp(3), plateSize / 18);
             int mini = Math.max(AndroidUtilities.dp(14), (plateSize - gap * 4) / 3);
             int radius = Math.max(AndroidUtilities.dp(4), mini / 4);
@@ -1626,6 +1631,35 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 images[i].setRoundRadius(radius);
                 images[i].layout(x, y, x + mini, y + mini);
             }
+        }
+
+        /** Enlarged folder: three large icons and a 2×2 cluster of four small icons. */
+        private void layoutLargeIcons(int plateLeft, int plateTop, int plateSize) {
+            int gap = Math.max(AndroidUtilities.dp(6), plateSize / 16);
+            int big = (plateSize - gap * 3) / 2;
+            int bigRadius = Math.max(AndroidUtilities.dp(8), big / 5);
+            int[][] bigCells = {{0, 0}, {1, 0}, {0, 1}};
+            for (int i = 0; i < 3; i++) {
+                int x = plateLeft + gap + bigCells[i][0] * (big + gap);
+                int y = plateTop + gap + bigCells[i][1] * (big + gap);
+                images[i].setRoundRadius(bigRadius);
+                images[i].layout(x, y, x + big, y + big);
+            }
+            int quadLeft = plateLeft + gap + big + gap;
+            int quadTop = plateTop + gap + big + gap;
+            int miniGap = Math.max(AndroidUtilities.dp(3), big / 12);
+            int mini = Math.max(AndroidUtilities.dp(12), (big - miniGap) / 2);
+            int miniRadius = Math.max(AndroidUtilities.dp(3), mini / 4);
+            for (int i = 0; i < 4; i++) {
+                int column = i % 2;
+                int row = i / 2;
+                int x = quadLeft + column * (mini + miniGap);
+                int y = quadTop + row * (mini + miniGap);
+                images[3 + i].setRoundRadius(miniRadius);
+                images[3 + i].layout(x, y, x + mini, y + mini);
+            }
+            images[7].layout(0, 0, 0, 0);
+            images[8].layout(0, 0, 0, 0);
         }
 
         @Override
@@ -1658,7 +1692,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int height = "xxl".equals(shape) ? 210 : "large".equals(shape) ? 176 : 100;
+            int height = "xxl".equals(shape) ? 210 : "large".equals(shape) ? 200 : 100;
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(height), MeasureSpec.EXACTLY));
         }
     }

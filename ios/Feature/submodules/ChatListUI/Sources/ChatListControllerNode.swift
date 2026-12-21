@@ -1202,6 +1202,19 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     var navigationBar: NavigationBar?
     let navigationBarView = ComponentView<Empty>()
     weak var controller: ChatListControllerImpl?
+
+    private let folderWallpaperView = UIImageView()
+    private let folderWallpaperBlur = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
+    private let folderWallpaperTone = UIView()
+    private var folderWallpaperMotionLink: CADisplayLink?
+
+    var currentBotsStore: BotsFolderStoreNode? {
+        return self.currentItemNodeValue?.botsStoreNode
+    }
+
+    deinit {
+        self.folderWallpaperMotionLink?.invalidate()
+    }
     
     private var toolbar: ComponentView<Empty>?
     var toolbarData: Toolbar?
@@ -1274,6 +1287,15 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         })
         
         self.backgroundColor = presentationData.theme.chatList.backgroundColor
+
+        self.folderWallpaperView.contentMode = .scaleAspectFill
+        self.folderWallpaperView.clipsToBounds = true
+        self.folderWallpaperView.isUserInteractionEnabled = false
+        self.view.addSubview(self.folderWallpaperView)
+        self.folderWallpaperBlur.isUserInteractionEnabled = false
+        self.view.addSubview(self.folderWallpaperBlur)
+        self.folderWallpaperTone.isUserInteractionEnabled = false
+        self.view.addSubview(self.folderWallpaperTone)
         
         self.addSubnode(self.mainContainerNode)
         
@@ -1920,7 +1942,56 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         }
     }
     
+    func refreshFolderWallpaper(size: CGSize) {
+        let active = BotsFolderStoreHelper.isWallpaperActive()
+        self.folderWallpaperView.frame = CGRect(origin: .zero, size: size)
+        self.folderWallpaperBlur.frame = self.folderWallpaperView.frame
+        self.folderWallpaperTone.frame = self.folderWallpaperView.frame
+        self.folderWallpaperView.image = active ? BotsFolderStoreHelper.wallpaperImage() : nil
+        self.folderWallpaperView.isHidden = !active
+        self.folderWallpaperBlur.isHidden = !active || !BotsFolderStoreHelper.isWallpaperBlur()
+        let tone = BotsFolderStoreHelper.wallpaperTone()
+        if active && tone > 0.01 {
+            self.folderWallpaperTone.backgroundColor = UIColor.white.withAlphaComponent(tone * 0.47)
+        } else if active && tone < -0.01 {
+            self.folderWallpaperTone.backgroundColor = UIColor.black.withAlphaComponent(-tone * 0.43)
+        } else {
+            self.folderWallpaperTone.backgroundColor = .clear
+        }
+        self.folderWallpaperTone.isHidden = !active
+        self.view.sendSubviewToBack(self.folderWallpaperTone)
+        self.view.sendSubviewToBack(self.folderWallpaperBlur)
+        self.view.sendSubviewToBack(self.folderWallpaperView)
+        if active && BotsFolderStoreHelper.isWallpaperMotion() {
+            if self.folderWallpaperMotionLink == nil {
+                let link = CADisplayLink(target: self, selector: #selector(self.tickFolderWallpaperMotion))
+                link.add(to: .main, forMode: .common)
+                self.folderWallpaperMotionLink = link
+            }
+        } else {
+            self.folderWallpaperMotionLink?.invalidate()
+            self.folderWallpaperMotionLink = nil
+            self.folderWallpaperView.transform = .identity
+        }
+        self.currentBotsStore?.refreshAppearance()
+        if active {
+            self.backgroundColor = .clear
+            self.mainContainerNode.backgroundColor = .clear
+            self.currentItemNodeValue?.backgroundColor = .clear
+            self.currentItemNodeValue?.listNode.backgroundColor = .clear
+        } else {
+            self.backgroundColor = self.presentationData.theme.chatList.backgroundColor
+            self.mainContainerNode.backgroundColor = self.presentationData.theme.chatList.backgroundColor
+        }
+    }
+
+    @objc private func tickFolderWallpaperMotion() {
+        let t = CGFloat(CACurrentMediaTime().truncatingRemainder(dividingBy: 18) / 18) * .pi * 2
+        self.folderWallpaperView.transform = CGAffineTransform(translationX: sin(t) * 6, y: cos(t) * 4).scaledBy(x: 1.03, y: 1.03)
+    }
+
     func containerLayoutUpdated(_ layout: ContainerViewLayout, navigationBarHeight: CGFloat, visualNavigationHeight: CGFloat, cleanNavigationBarHeight: CGFloat, storiesInset: CGFloat, transition: ContainedViewLayoutTransition) {
+        self.refreshFolderWallpaper(size: layout.size)
         var navigationBarHeight = navigationBarHeight
         var visualNavigationHeight = visualNavigationHeight
         var cleanNavigationBarHeight = cleanNavigationBarHeight

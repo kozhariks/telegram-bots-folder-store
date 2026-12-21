@@ -6,7 +6,7 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 * Android: the folder tab already names the screen, so there is no Apps / Edit header  
 * Android: a long press on an app icon opens the bot chat. Hold an empty spot for about three seconds to enter edit mode. Icons shrink slightly and show a minus badge. Готово or a tap on an empty spot leaves edit mode. Drag an app onto the bottom dock to pin it, and drag a dock app back onto the grid to unpin it  
 * Android: in edit mode, press and hold an icon, then drag it onto a group to move it there, or onto an empty cell to place it there  
-* iOS: a long press on an app icon opens the bot chat. Hold an empty spot for about two seconds to enter edit mode. Готово or a tap on an empty spot leaves edit mode. In edit mode, drag an icon onto a group, an empty cell, or the dock. A full dock of four apps accepts a fifth. A long press on a group opens Изменить группу: Обычный / Увеличенный / XXL and Квадрат / Плашка. The minus badge asks Удалить и заблокировать, or removes the folder and returns its apps. Search finds Мои приложения and bots from В магазине. A horizontal swipe changes folders, and edit mode keeps that swipe off  
+* iOS: a long press on an app icon opens the bot chat. Hold an empty spot for about two seconds to enter edit mode. Готово or a tap on an empty spot leaves edit mode. In edit mode, drag an icon onto a group, an empty cell, or the dock. A full dock of four apps accepts a fifth. A long press on a group opens Изменить группу: Обычный / Увеличенный / XXL and Квадрат / Плашка. The minus badge asks Удалить и заблокировать, or removes the folder and returns its apps. Search finds Мои приложения and bots from В магазине. A horizontal swipe changes folders, and edit mode keeps that swipe off. On the bots home the tab bar, edit, compose, and story buttons hide. Entering edit mode closes search. Settings → Обои папок turns the folder wallpaper on, Размытие обоев папок blurs it, and Выбрать обои папок opens the gallery. The preview has Светлее или темнее, Размытие, and Движение, then Установить обои. The same wallpaper sits behind the home screen and the chat folders.
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  
 * A group opens by expanding from its icon, like an iPhone folder. **Settings → iPhone-style groups** turns that motion off  
 * The dock holds up to 5 pinned apps  
@@ -63,7 +63,8 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 | `ChatListUI/Sources/BotsFolderStoreHelper.swift` | Detect bots-only filter |
 | `ChatListUI/Sources/BotsFolderStoreCatalog.swift` | Purpose groups, dock, home order, shapes, and saved layout |
 | `ChatListUI/Sources/BotsFolderStoreNode.swift` | Home screen, groups, dock, edit, drag, search, tap / long-press |
-| `ChatListUI/Sources/ChatListControllerNode.swift` | Folder swipe stays off while the bots home is in edit mode |
+| `ChatListUI/Sources/ChatListControllerNode.swift` | Folder swipe stays off while the bots home is in edit mode. Folder wallpaper sits behind the chat list |
+| `ChatListUI/Sources/ChatListController.swift` | Bots-home search, hidden tab bar and header buttons, edit mode closes search |
 
 Hooks (see patch): `ChatListV2PageView` and `ChatListContainerItemNode` (embed / show-hide), `ChatSettings` (`botsFolderStoreMode`), `ThemeSettingsController` (settings switch). Telegram 13.5 opens the chat list through `ChatListV2Screen`, so the home screen has to be attached there.
 

@@ -49,7 +49,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
     var emptyShimmerEffectNode: ChatListShimmerNode?
     private var shimmerNodeOffset: CGFloat = 0.0
     let listNode: ChatListNode
-    private var botsStoreNode: BotsFolderStoreNode?
+    private(set) var botsStoreNode: BotsFolderStoreNode?
     private var botsFolderStoreMode: Bool = ChatSettings.defaultSettings.botsFolderStoreMode
     
     private var topPanel: TopPanelItem?
@@ -309,6 +309,15 @@ final class ChatListContainerItemNode: ASDisplayNode {
                         context: self.context,
                         chatLocation: .peer(peer)
                     ))
+                }
+                storeNode.onEditingChanged = { [weak self] editing in
+                    guard let self else {
+                        return
+                    }
+                    if editing {
+                        self.botsStoreNode?.setAppSearch("", active: false)
+                    }
+                    self.controller?.botsHomeEditingChanged(editing)
                 }
                 storeNode.openBotApp = { [weak self] peer in
                     guard let self, let controller = self.controller else {

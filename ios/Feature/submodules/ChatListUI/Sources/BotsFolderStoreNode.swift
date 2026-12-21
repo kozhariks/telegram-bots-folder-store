@@ -43,9 +43,12 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private var presentationData: PresentationData
     public var openBotChat: ((EnginePeer) -> Void)?
     public var openBotApp: ((EnginePeer) -> Void)?
+    public var onEditingChanged: ((Bool) -> Void)?
 
     private let wallpaperView = UIImageView()
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
     private let toneView = UIView()
+    private var wallpaperMotionLink: CADisplayLink?
     private let emptyLabel = ImmediateTextNode()
     private let searchField = UITextField()
     private let doneButton = UIButton(type: .system)
@@ -67,6 +70,32 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private var searchDisposable: Disposable?
     private var validLayout: (CGSize, UIEdgeInsets)?
     private var searchQuery = ""
+    private var hostSearchActive = false
+
+    public var isEditingHome: Bool {
+        return self.editingLayout
+    }
+
+    public func setAppSearch(_ query: String, active: Bool) {
+        self.hostSearchActive = active
+        self.searchQuery = active ? query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        if !active {
+            self.searchDisposable?.dispose()
+            self.storeResults = []
+            self.searchField.text = ""
+            self.rebuild()
+            return
+        }
+        self.searchField.isHidden = false
+        self.searchField.text = self.searchQuery
+        self.searchField.becomeFirstResponder()
+        self.runStoreSearch()
+        self.rebuild()
+    }
+
+    public func refreshAppearance() {
+        self.reloadWallpaper()
+    }
     private var storeResults: [EnginePeer] = []
     private var searchRows: [UIView] = []
 
@@ -102,6 +131,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.disposable?.dispose()
         self.searchDisposable?.dispose()
         self.editHoldTimer?.invalidate()
+        self.wallpaperMotionLink?.invalidate()
         if BotsFolderStoreHelper.blocksFolderSwipe {
             BotsFolderStoreHelper.blocksFolderSwipe = false
         }
@@ -112,6 +142,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.wallpaperView.contentMode = .scaleAspectFill
         self.wallpaperView.clipsToBounds = true
         self.view.addSubview(self.wallpaperView)
+        self.blurView.isUserInteractionEnabled = false
+        self.view.addSubview(self.blurView)
         self.toneView.isUserInteractionEnabled = false
         self.view.addSubview(self.toneView)
 
@@ -193,7 +225,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     public func updateLayout(size: CGSize, insets: UIEdgeInsets, transition: ContainedViewLayoutTransition) {
         self.validLayout = (size, insets)
         self.wallpaperView.frame = CGRect(origin: .zero, size: size)
+        self.blurView.frame = self.wallpaperView.frame
         self.toneView.frame = self.wallpaperView.frame
+        self.reloadWallpaper()
         let searchTop = insets.top + 6
         self.searchField.frame = CGRect(x: 16, y: searchTop, width: size.width - 32, height: 36)
         self.doneButton.sizeToFit()
@@ -339,11 +373,11 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
     private func rebuild() {
         guard self.isNodeLoaded else { return }
-        let searching = !self.searchQuery.isEmpty
+        let searching = self.hostSearchActive || !self.searchQuery.isEmpty
         let empty = self.visibleItems().isEmpty
         self.emptyLabel.isHidden = searching || !empty
         self.scrollView.isHidden = empty && !searching
-        self.searchField.isHidden = empty
+        self.searchField.isHidden = empty && !self.hostSearchActive
         self.dock.isHidden = empty || searching
         self.doneButton.isHidden = !self.editingLayout || searching
         self.dockHint.isHidden = !self.editingLayout || searching || empty
@@ -573,7 +607,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                 icon.isHidden = true
             }
         }
-        self.dock.isHidden = self.visibleItems().isEmpty || !self.searchQuery.isEmpty || (keys.isEmpty && !self.editingLayout && self.dockInsertIndex < 0)
+        self.dock.isHidden = self.visibleItems().isEmpty || self.hostSearchActive || !self.searchQuery.isEmpty || (keys.isEmpty && !self.editingLayout && self.dockInsertIndex < 0)
     }
 
     private func applyJiggle() {
@@ -596,7 +630,11 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         guard self.editingLayout != editing else { return }
         self.editingLayout = editing
         BotsFolderStoreHelper.blocksFolderSwipe = editing
+        self.onEditingChanged?(editing)
         self.searchField.resignFirstResponder()
+        if editing && self.hostSearchActive {
+            self.setAppSearch("", active: false)
+        }
         if let (size, insets) = self.validLayout {
             self.updateLayout(size: size, insets: insets, transition: .immediate)
         } else {
@@ -620,7 +658,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             return
         }
         if self.editingLayout, self.handleMinus(at: point) { return }
-        if !self.searchQuery.isEmpty {
+        if self.hostSearchActive || !self.searchQuery.isEmpty {
             if let peer = self.searchPeer(at: point) {
                 self.openBotApp?(peer)
             }
@@ -1159,10 +1197,14 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
     @objc private func searchChanged() {
         self.searchQuery = self.searchField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.runStoreSearch()
+        self.rebuild()
+    }
+
+    private func runStoreSearch() {
         self.searchDisposable?.dispose()
         self.storeResults = []
         if self.searchQuery.isEmpty {
-            self.rebuild()
             return
         }
         let query = self.searchQuery
@@ -1180,7 +1222,6 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             self.storeResults = found
             self.rebuild()
         })
-        self.rebuild()
     }
 
     public func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -1234,27 +1275,35 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func reloadWallpaper() {
-        let url = Self.wallpaperURL()
-        if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
-            self.wallpaperView.image = image
-            self.wallpaperView.isHidden = false
-        } else {
-            self.wallpaperView.image = nil
-            self.wallpaperView.isHidden = true
-        }
-        let tone = UserDefaults.standard.double(forKey: "botsFolderStore.wallpaperTone")
-        if tone > 0 {
-            self.toneView.backgroundColor = UIColor.white.withAlphaComponent(CGFloat(min(1, tone)) * 0.45)
-        } else if tone < 0 {
-            self.toneView.backgroundColor = UIColor.black.withAlphaComponent(CGFloat(min(1, -tone)) * 0.45)
+        let active = BotsFolderStoreHelper.isWallpaperActive()
+        self.wallpaperView.image = active ? BotsFolderStoreHelper.wallpaperImage() : nil
+        self.wallpaperView.isHidden = !active
+        self.blurView.isHidden = !active || !BotsFolderStoreHelper.isWallpaperBlur()
+        let tone = BotsFolderStoreHelper.wallpaperTone()
+        if tone > 0.01 {
+            self.toneView.backgroundColor = UIColor.white.withAlphaComponent(tone * 0.47)
+        } else if tone < -0.01 {
+            self.toneView.backgroundColor = UIColor.black.withAlphaComponent(-tone * 0.43)
         } else {
             self.toneView.backgroundColor = .clear
         }
+        self.toneView.isHidden = !active
+        if active && BotsFolderStoreHelper.isWallpaperMotion() {
+            if self.wallpaperMotionLink == nil {
+                let link = CADisplayLink(target: self, selector: #selector(self.tickWallpaperMotion))
+                link.add(to: .main, forMode: .common)
+                self.wallpaperMotionLink = link
+            }
+        } else {
+            self.wallpaperMotionLink?.invalidate()
+            self.wallpaperMotionLink = nil
+            self.wallpaperView.transform = .identity
+        }
     }
 
-    static func wallpaperURL() -> URL {
-        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return folder.appendingPathComponent("bots-home-wallpaper.jpg")
+    @objc private func tickWallpaperMotion() {
+        let t = CGFloat(CACurrentMediaTime().truncatingRemainder(dividingBy: 18) / 18) * .pi * 2
+        self.wallpaperView.transform = CGAffineTransform(translationX: sin(t) * 6, y: cos(t) * 4).scaledBy(x: 1.03, y: 1.03)
     }
 
     private func updateEmptyText() {

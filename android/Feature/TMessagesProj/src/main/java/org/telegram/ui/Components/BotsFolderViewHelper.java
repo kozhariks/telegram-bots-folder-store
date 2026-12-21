@@ -35,7 +35,10 @@ public final class BotsFolderViewHelper {
     public static final String KEY_IPHONE_FOLDERS = "iphone_folders";
     public static final String KEY_HOME_WALLPAPER = "home_wallpaper";
     public static final String KEY_HOME_WALLPAPER_BLUR = "home_wallpaper_blur";
+    public static final String KEY_HOME_WALLPAPER_MOTION = "home_wallpaper_motion";
     public static final String KEY_HOME_WALLPAPER_REV = "home_wallpaper_rev";
+
+    private static boolean pickingFolderWallpaper;
 
     private static Bitmap cachedWallpaper;
     private static int cachedWallpaperRev = -1;
@@ -85,6 +88,63 @@ public final class BotsFolderViewHelper {
     public static void toggleHomeWallpaperBlur() {
         SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         prefs.edit().putBoolean(KEY_HOME_WALLPAPER_BLUR, !isHomeWallpaperBlur()).apply();
+    }
+
+    public static boolean isHomeWallpaperMotion() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs.getBoolean(KEY_HOME_WALLPAPER_MOTION, false);
+    }
+
+    public static void beginFolderWallpaperPick() {
+        pickingFolderWallpaper = true;
+    }
+
+    public static boolean isPickingFolderWallpaper() {
+        return pickingFolderWallpaper;
+    }
+
+    public static void cancelFolderWallpaperPick() {
+        pickingFolderWallpaper = false;
+    }
+
+    public static boolean saveHomeWallpaperBitmap(Bitmap bitmap, boolean blur, boolean motion) {
+        if (bitmap == null || bitmap.isRecycled()) {
+            return false;
+        }
+        FileOutputStream output = null;
+        try {
+            int maxSide = Math.max(bitmap.getWidth(), bitmap.getHeight());
+            Bitmap stored = bitmap;
+            if (maxSide > 1920) {
+                float scale = 1920f / maxSide;
+                stored = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)), Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
+            }
+            output = new FileOutputStream(wallpaperFile());
+            stored.compress(Bitmap.CompressFormat.JPEG, 90, output);
+            if (stored != bitmap) {
+                stored.recycle();
+            }
+            output.flush();
+            SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            prefs.edit()
+                    .putBoolean(KEY_HOME_WALLPAPER, true)
+                    .putBoolean(KEY_HOME_WALLPAPER_BLUR, blur)
+                    .putBoolean(KEY_HOME_WALLPAPER_MOTION, motion)
+                    .putInt(KEY_HOME_WALLPAPER_REV, prefs.getInt(KEY_HOME_WALLPAPER_REV, 0) + 1)
+                    .apply();
+            cachedWallpaper = null;
+            return true;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        } finally {
+            try {
+                if (output != null) {
+                    output.close();
+                }
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     public static File wallpaperFile() {
@@ -186,6 +246,14 @@ public final class BotsFolderViewHelper {
         }
 
         @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (isHomeWallpaperMotion()) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
         protected void onDraw(Canvas canvas) {
             if (!isHomeWallpaper()) {
                 return;
@@ -207,7 +275,19 @@ public final class BotsFolderViewHelper {
                 src.set(0, top, bitmap.getWidth(), top + height);
             }
             dst.set(0, 0, getWidth(), getHeight());
-            canvas.drawBitmap(bitmap, src, dst, paint);
+            if (isHomeWallpaperMotion()) {
+                float t = (android.os.SystemClock.uptimeMillis() % 12000L) / 12000f;
+                float dx = (float) Math.sin(t * Math.PI * 2) * AndroidUtilities.dp(18);
+                float dy = (float) Math.cos(t * Math.PI * 2) * AndroidUtilities.dp(12);
+                canvas.save();
+                canvas.translate(dx, dy);
+                canvas.scale(1.08f, 1.08f, getWidth() / 2f, getHeight() / 2f);
+                canvas.drawBitmap(bitmap, src, dst, paint);
+                canvas.restore();
+                postInvalidateOnAnimation();
+            } else {
+                canvas.drawBitmap(bitmap, src, dst, paint);
+            }
         }
     }
 

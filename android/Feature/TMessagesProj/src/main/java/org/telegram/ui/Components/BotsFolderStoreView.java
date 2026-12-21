@@ -13,11 +13,15 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -88,6 +92,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private boolean editingLayout;
     private int chromeTopPadding;
     private int chromeBottomPadding;
+    private final Runnable editMotion = this::tickEditingVisuals;
+    private final GestureDetector editDetector;
 
     public BotsFolderStoreView(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, Callback callback) {
         super(context);
@@ -95,6 +101,26 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         this.resourcesProvider = resourcesProvider;
         this.callback = callback;
         this.state = BotsFolderStoreCatalog.load(currentAccount);
+        editDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public void onLongPress(MotionEvent e) {
+                if (overlayView != null || touchOnHomeIcon(e.getX(), e.getY())) {
+                    return;
+                }
+                if (!editingLayout) {
+                    setEditing(true);
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                }
+            }
+
+            @Override
+            public boolean onSingleTapUp(MotionEvent e) {
+                if (editingLayout && overlayView == null && !touchOnHomeIcon(e.getX(), e.getY())) {
+                    setEditing(false);
+                }
+                return false;
+            }
+        });
 
         setWillNotDraw(false);
         setClipChildren(false);
@@ -191,8 +217,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
                     draggedView = viewHolder.itemView;
                     if (!editingLayout) {
-                        editingLayout = true;
-                        applyEditingVisuals();
+                        setEditing(true);
                     }
                 }
             }
@@ -510,6 +535,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         editingLayout = editing;
         applyEditingVisuals();
+        if (editingLayout) {
+            removeCallbacks(editMotion);
+            post(editMotion);
+        } else {
+            removeCallbacks(editMotion);
+        }
     }
 
     public boolean isEditing() {
@@ -517,11 +548,81 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private void applyEditingVisuals() {
+        long now = SystemClock.uptimeMillis();
         for (int i = 0; i < gridView.getChildCount(); i++) {
-            View child = gridView.getChildAt(i);
-            child.setRotation(editingLayout ? (i % 2 == 0 ? 1.6f : -1.6f) : 0f);
-            child.setAlpha(editingLayout ? 0.92f : 1f);
+            applyEditingVisual(gridView.getChildAt(i), i, now);
         }
+        for (int i = 0; i < dockCells.length; i++) {
+            if (dockCells[i] != null && dockCells[i].getVisibility() == VISIBLE) {
+                applyEditingVisual(dockCells[i], i + 17, now);
+            }
+        }
+    }
+
+    private void tickEditingVisuals() {
+        if (!editingLayout) {
+            return;
+        }
+        applyEditingVisuals();
+        postOnAnimation(editMotion);
+    }
+
+    private void applyEditingVisual(View child, int index, long now) {
+        if (child == null) {
+            return;
+        }
+        if (!editingLayout) {
+            child.setRotation(0f);
+            child.setScaleX(1f);
+            child.setScaleY(1f);
+            child.setTranslationY(0f);
+            child.setTranslationZ(0f);
+            child.setAlpha(1f);
+            return;
+        }
+        if (child == draggedView) {
+            child.setRotation(0f);
+            child.setScaleX(1.12f);
+            child.setScaleY(1.12f);
+            child.setTranslationY(-AndroidUtilities.dp(10));
+            child.setTranslationZ(AndroidUtilities.dp(16));
+            child.setAlpha(1f);
+            return;
+        }
+        float phase = (now / 70f) + index * 1.7f;
+        float wobble = (float) Math.sin(phase) * 6.5f;
+        child.setRotation(wobble);
+        child.setScaleX(1.08f);
+        child.setScaleY(1.08f);
+        child.setTranslationY(-AndroidUtilities.dp(8) + (float) Math.cos(phase * 1.3f) * AndroidUtilities.dp(2));
+        child.setTranslationZ(AndroidUtilities.dp(12));
+        child.setAlpha(1f);
+    }
+
+    private boolean touchOnHomeIcon(float x, float y) {
+        if (gridView.getVisibility() == VISIBLE) {
+            View child = gridView.findChildViewUnder(x - gridView.getLeft(), y - gridView.getTop());
+            if (child != null) {
+                return true;
+            }
+        }
+        for (AppIconCell cell : dockCells) {
+            if (cell == null || cell.getVisibility() != VISIBLE) {
+                continue;
+            }
+            float left = dockView.getLeft() + cell.getLeft();
+            float top = dockView.getTop() + cell.getTop();
+            if (x >= left && x <= left + cell.getWidth() && y >= top && y <= top + cell.getHeight()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        editDetector.onTouchEvent(ev);
+        return super.dispatchTouchEvent(ev);
     }
 
     private void closeOverlay() {
@@ -781,9 +882,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private void toggleEdit() {
-        editingLayout = !editingLayout;
+        setEditing(!editingLayout);
         updateHeader();
-        applyEditingVisuals();
     }
 
     private void finishDrag(View dragged) {
@@ -1056,12 +1156,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 ((SectionHeaderCell) holder.itemView).setTitle(entry.title);
             } else if (entry.type == Entry.GROUP) {
                 ((GroupFolderCell) holder.itemView).setGroup(entry.title, entry.preview, entry.unread, BotsFolderStoreCatalog.shape(entry.groupId, state));
-                holder.itemView.setAlpha(editingLayout ? 0.92f : 1f);
-                holder.itemView.setRotation(editingLayout ? (position % 2 == 0 ? 1.6f : -1.6f) : 0f);
+                applyEditingVisual(holder.itemView, position, SystemClock.uptimeMillis());
             } else if (entry.user != null) {
                 ((AppIconCell) holder.itemView).setUser(entry.user, unreadForUser(entry.user.id));
-                holder.itemView.setAlpha(editingLayout ? 0.92f : 1f);
-                holder.itemView.setRotation(editingLayout ? (position % 2 == 0 ? 1.6f : -1.6f) : 0f);
+                applyEditingVisual(holder.itemView, position, SystemClock.uptimeMillis());
             }
         }
     }

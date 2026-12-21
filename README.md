@@ -4,7 +4,7 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 
 * **Tap** an icon → open the Mini App  
 * Android: the folder tab already names the screen, so there is no Apps / Edit header  
-* Android: a pencil button sits above the photo button, only inside the bots folder. It turns edit mode on and off  
+* Android: long-press an empty spot on the home screen to enter edit mode. Icons shake and lift off the plane. Tap an empty spot to leave edit mode  
 * Android: press and hold an icon, then drag it onto a folder to move it there, or onto another icon to make a new folder  
 * iOS long-press still opens the bot chat  
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  
@@ -25,7 +25,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.4/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.4](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.4) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.5/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.5](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.5) |
 | **iOS** | [Telegram-bots-folder-ios-13.5.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.0/Telegram-bots-folder-ios-13.5.ipa) *(13.5 release_arm64, fake-codesigned, 90 MB)* | [v0.4.0](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.0) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
@@ -39,10 +39,10 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
 * Android: opening the bots folder collapses search and stories, and the icons sit directly under the folder tabs. Pulling down brings search back. A vertical pull does not switch folders.
-* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil sits above the photo button and starts or ends edit mode. In edit mode, tap a folder to rename it and choose Обычный, Увеличенный, or XXL, with a live preview.
-* Android folder wallpaper is separate from the chat background. Settings → Chat settings has the folder wallpaper switch, blur switch, and image picker. Turning blur off removes the blur.
+* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. Long-press an empty spot to edit. In edit mode, tap a folder to rename it and choose Обычный, Увеличенный, or XXL, with a live preview.
+* Android folder wallpaper is separate from the chat background. Settings → Chat settings opens the same wallpaper gallery as chats. Blur and motion are chosen on the wallpaper preview, the same way as for chats. Turning blur off removes the blur.
 * An opened group shows the apps inside, scrolls when they do not fit, and uses a translucent glass panel.
-* The dock sits above the bottom bar, names stay on one line, and the photo, plus, and pencil buttons sit above the dock.  
+* The dock sits above the bottom bar, names stay on one line, and the photo and plus buttons sit above the dock.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository
@@ -87,7 +87,7 @@ CI produces an unsigned **debug** IPA on Xcode 26.6 (`debug_arm64`); tip release
 | `org/telegram/ui/Components/BotsFolderStoreCatalog.java` | Purpose groups, dock, and saved layout |
 | `org/telegram/ui/Components/BotsFolderViewHelper.java` | Prefs + bots-only filter detect |
 
-Hooks (see patch): `DialogsActivity` (attach / padding / chrome sync / pencil button), `ThemeActivity` (settings row).
+Hooks (see patch): `DialogsActivity` (attach / padding / chrome sync), `ThemeActivity` (settings row), `ThemePreviewActivity` (save the chosen wallpaper, blur, and motion as the folder background).
 
 Base commit: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7` (DrKLO/Telegram).
 

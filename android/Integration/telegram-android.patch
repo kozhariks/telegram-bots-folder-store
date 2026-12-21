@@ -608,7 +608,7 @@ index c986ae7d6..c75cc6a7d 100644
                          final int logoColor = getThemedColor(Theme.key_telegram_color_dialogsLogo);
                          if (logoColor != lastLogoDrawableColor) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
-index 900159767..491a98b33 100644
+index 900159767..16bb03264 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
 @@ -96,6 +96,7 @@ import org.telegram.ui.Cells.ThemePreviewMessagesCell;
@@ -619,34 +619,43 @@ index 900159767..491a98b33 100644
  import org.telegram.ui.Components.BulletinFactory;
  import org.telegram.ui.Components.CubicBezierInterpolator;
  import org.telegram.ui.Components.LayoutHelper;
-@@ -208,6 +209,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -208,6 +209,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
      private int bubbleRadiusInfoRow;
      private int chatListHeaderRow;
      private int chatListRow;
 +    private int miniAppsDesktopRow;
 +    private int iphoneFoldersRow;
++    private int homeWallpaperRow;
++    private int homeWallpaperBlurRow;
++    private int homeWallpaperPickRow;
      private int chatListInfoRow;
      private int themeListRow;
      private int themeListRow2;
-@@ -672,6 +675,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -672,6 +678,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
          bubbleRadiusInfoRow = -1;
          chatListHeaderRow = -1;
          chatListRow = -1;
 +        miniAppsDesktopRow = -1;
 +        iphoneFoldersRow = -1;
++        homeWallpaperRow = -1;
++        homeWallpaperBlurRow = -1;
++        homeWallpaperPickRow = -1;
          chatListInfoRow = -1;
          pauseOnRecordRow = -1;
          pauseOnMediaRow = -1;
-@@ -777,6 +782,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -777,6 +788,11 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
  
              chatListHeaderRow = rowCount++;
              chatListRow = rowCount++;
 +            miniAppsDesktopRow = rowCount++;
 +            iphoneFoldersRow = rowCount++;
++            homeWallpaperRow = rowCount++;
++            homeWallpaperBlurRow = rowCount++;
++            homeWallpaperPickRow = rowCount++;
              chatListInfoRow = rowCount++;
  
              appIconHeaderRow = rowCount++;
-@@ -1428,6 +1435,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -1428,6 +1444,28 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                  if (view instanceof TextCheckCell) {
                      ((TextCheckCell) view).setChecked(SharedConfig.directShare);
                  }
@@ -660,10 +669,22 @@ index 900159767..491a98b33 100644
 +                if (view instanceof TextCheckCell) {
 +                    ((TextCheckCell) view).setChecked(BotsFolderViewHelper.isIphoneFolders());
 +                }
++            } else if (position == homeWallpaperRow) {
++                BotsFolderViewHelper.toggleHomeWallpaper();
++                if (view instanceof TextCheckCell) {
++                    ((TextCheckCell) view).setChecked(BotsFolderViewHelper.isHomeWallpaper());
++                }
++            } else if (position == homeWallpaperBlurRow) {
++                BotsFolderViewHelper.toggleHomeWallpaperBlur();
++                if (view instanceof TextCheckCell) {
++                    ((TextCheckCell) view).setChecked(BotsFolderViewHelper.isHomeWallpaperBlur());
++                }
++            } else if (position == homeWallpaperPickRow) {
++                presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
              } else if (position == sensitiveContentRow) {
                  if (!getMessagesController().showSensitiveContent()) {
                      Runnable set = () -> {
-@@ -2721,6 +2738,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -2721,6 +2759,38 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                          textCheckCell.setTextAndCheck(getString(R.string.PauseMusicOnMedia), SharedConfig.pauseMusicOnMedia, true);
                      } else if (position == directShareRow) {
                          textCheckCell.setTextAndValueAndCheck(getString("DirectShare", R.string.DirectShare), getString("DirectShareInfo", R.string.DirectShareInfo), SharedConfig.directShare, false, true);
@@ -683,16 +704,53 @@ index 900159767..491a98b33 100644
 +                                true,
 +                                true
 +                        );
++                    } else if (position == homeWallpaperRow) {
++                        textCheckCell.setTextAndValueAndCheck(
++                                "Home screen wallpaper",
++                                "Draw the chat wallpaper behind the Mini App home screen.",
++                                BotsFolderViewHelper.isHomeWallpaper(),
++                                true,
++                                true
++                        );
++                    } else if (position == homeWallpaperBlurRow) {
++                        textCheckCell.setTextAndValueAndCheck(
++                                "Blur home screen wallpaper",
++                                "Blur the wallpaper behind the Mini App icons.",
++                                BotsFolderViewHelper.isHomeWallpaperBlur(),
++                                true,
++                                true
++                        );
                      } else if (position == sensitiveContentRow) {
                          textCheckCell.setTextAndValueAndCheck(getString(R.string.ShowSensitiveContent), getString(R.string.ShowSensitiveContentInfo), getMessagesController().showSensitiveContent(), true, true);
                      }
-@@ -2864,7 +2897,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -2775,6 +2845,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                         cell.setSubtitle(null);
+                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
+                         cell.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, changeUserColor >= 0);
++                    } else if (position == homeWallpaperPickRow) {
++                        cell.setSubtitle(null);
++                        cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
++                        cell.setTextAndIcon("Choose home screen wallpaper", R.drawable.msg_background, true);
+                     } else if (position == editThemeRow) {
+                         cell.setSubtitle(null);
+                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
+@@ -2864,7 +2938,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                  return TYPE_BRIGHTNESS;
              } else if (position == scheduleLocationRow || position == sendByEnterRow ||
                      position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
 -                    position == directShareRow || position == pauseOnMediaRow || position == nextMediaTapRow || position == sensitiveContentRow) {
 +                    position == directShareRow || position == pauseOnMediaRow || position == nextMediaTapRow || position == sensitiveContentRow ||
-+                    position == miniAppsDesktopRow || position == iphoneFoldersRow) {
++                    position == miniAppsDesktopRow || position == iphoneFoldersRow ||
++                    position == homeWallpaperRow || position == homeWallpaperBlurRow) {
                  return TYPE_TEXT_CHECK;
              } else if (position == textSizeRow) {
                  return TYPE_TEXT_SIZE;
+@@ -2878,7 +2954,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                 return TYPE_THEME_ACCENT_LIST;
+             } else if (position == bubbleRadiusRow) {
+                 return TYPE_BUBBLE_RADIUS;
+-            } else if (position == backgroundRow || position == editThemeRow || position == createNewThemeRow ||
++            } else if (position == backgroundRow || position == homeWallpaperPickRow || position == editThemeRow || position == createNewThemeRow ||
+                         position == liteModeRow || position == stickersRow || position == speechRow) {
+                 return TYPE_TEXT_PREFERENCE;
+             } else if (position == swipeGestureRow) {

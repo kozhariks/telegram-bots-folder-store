@@ -77,7 +77,11 @@ enum BotsFolderStoreCatalog {
     }
 
     static func shape(for groupId: String, state: State) -> String {
-        return state.shapes[groupId] == "large" ? "large" : "compact"
+        let shape = state.shapes[groupId]
+        if shape == "large" || shape == "xxl" {
+            return shape ?? "compact"
+        }
+        return "compact"
     }
 
     static let iphoneFoldersKey = "botsFolderStore.iphoneFolders"

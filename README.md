@@ -38,7 +38,9 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * **Settings → Appearance / Chat settings → Mini App home screen**.
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
-* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil next to the bottom buttons starts and ends edit mode.  
+* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil next to the bottom buttons starts and ends edit mode. In edit mode, tap a folder to choose Normal, Enlarged, or XXL.
+* Android home screen can draw the chat wallpaper, with an optional blur. Settings → Appearance has the wallpaper switch, blur switch, and wallpaper picker.
+* An opened group scrolls when it has more icons than fit, and the panel uses a translucent glass background.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository

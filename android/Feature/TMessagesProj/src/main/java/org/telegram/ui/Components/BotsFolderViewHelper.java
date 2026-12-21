@@ -16,6 +16,8 @@ public final class BotsFolderViewHelper {
     public static final String PREFS = "bots_folder_view";
     public static final String KEY_STORE_MODE = "store_mode";
     public static final String KEY_IPHONE_FOLDERS = "iphone_folders";
+    public static final String KEY_HOME_WALLPAPER = "home_wallpaper";
+    public static final String KEY_HOME_WALLPAPER_BLUR = "home_wallpaper_blur";
 
     private BotsFolderViewHelper() {
     }
@@ -42,6 +44,26 @@ public final class BotsFolderViewHelper {
     public static void toggleIphoneFolders() {
         SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         prefs.edit().putBoolean(KEY_IPHONE_FOLDERS, !isIphoneFolders()).apply();
+    }
+
+    public static boolean isHomeWallpaper() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs.getBoolean(KEY_HOME_WALLPAPER, true);
+    }
+
+    public static void toggleHomeWallpaper() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean(KEY_HOME_WALLPAPER, !isHomeWallpaper()).apply();
+    }
+
+    public static boolean isHomeWallpaperBlur() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs.getBoolean(KEY_HOME_WALLPAPER_BLUR, false);
+    }
+
+    public static void toggleHomeWallpaperBlur() {
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean(KEY_HOME_WALLPAPER_BLUR, !isHomeWallpaperBlur()).apply();
     }
 
     /**

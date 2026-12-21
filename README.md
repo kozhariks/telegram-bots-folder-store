@@ -3,10 +3,12 @@
 A bots-only chat folder can show a **home screen of Mini Apps**.
 
 * **Tap** an icon → open the Mini App  
-* **Long-press** an icon → open the bot chat  
+* Android: the folder tab already names the screen, so there is no Apps / Edit header  
+* Android: a pencil button sits next to the camera and compose buttons, only inside the bots folder. It turns edit mode on and off  
+* Android: press and hold an icon, then drag it onto a folder to move it there, or onto another icon to make a new folder  
+* iOS long-press still opens the bot chat  
 * Groups: Shopping, Games, Finance, Services, Media, Utilities, Other  
 * A group opens by expanding from its icon, like an iPhone folder. **Settings → iPhone-style groups** turns that motion off  
-* **Edit**, then tap a group to switch it between a compact icon and a wide group  
 * iOS keeps a blurred dock of recent apps at the bottom  
 * Unread badges on icons and groups  
 * Toggle in settings (on by default)
@@ -36,7 +38,7 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 * **Settings → Appearance / Chat settings → Mini App home screen**.
 * Home screen groups apps by name and username.  
 * **iPhone-style groups** (on by default) expands a group from its icon. Turn it off for a plain open.  
-* **Edit**, then tap a group to change its shape between compact and wide.  
+* Android grouping: hold an icon and drop it on a folder, or on another icon to create a folder. The pencil next to the bottom buttons starts and ends edit mode.  
 * iOS dock: up to 4 recent apps, pinned to the bottom.
 
 ## Repository
@@ -77,11 +79,11 @@ CI produces an unsigned **debug** IPA on Xcode 26.6 (`debug_arm64`); tip release
 
 | File | What |
 |---|---|
-| `org/telegram/ui/Components/BotsFolderStoreView.java` | Home screen, groups, badges, tap / long-press |
+| `org/telegram/ui/Components/BotsFolderStoreView.java` | Home screen, groups, badges, tap, and drag to group |
 | `org/telegram/ui/Components/BotsFolderStoreCatalog.java` | Purpose groups, dock, and saved layout |
 | `org/telegram/ui/Components/BotsFolderViewHelper.java` | Prefs + bots-only filter detect |
 
-Hooks (see patch): `DialogsActivity` (attach / padding / chrome sync), `ThemeActivity` (settings row).
+Hooks (see patch): `DialogsActivity` (attach / padding / chrome sync / pencil button), `ThemeActivity` (settings row).
 
 Base commit: `4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7` (DrKLO/Telegram).
 

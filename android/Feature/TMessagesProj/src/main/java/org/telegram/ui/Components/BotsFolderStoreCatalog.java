@@ -88,10 +88,10 @@ public final class BotsFolderStoreCatalog {
 
     public static String form(String groupId, State state) {
         String form = state.forms.get(groupId);
-        if ("circle".equals(form) || "squircle".equals(form)) {
-            return form;
+        if ("stack".equals(form)) {
+            return "stack";
         }
-        return "rounded";
+        return "square";
     }
 
     public static int span(String groupId, State state) {

@@ -108,6 +108,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private float lastGridTouchY;
     private float lastTouchX;
     private float lastTouchY;
+    private boolean ghostLayoutPosted;
     private String overlayGroupId;
     private final ArrayList<TLRPC.User> overlayMembers = new ArrayList<>();
     private TLRPC.User folderDragUser;
@@ -558,8 +559,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return;
         }
         int width = dockView.getWidth() > 0 ? dockView.getWidth() : AndroidUtilities.displaySize.x - AndroidUtilities.dp(24);
-        int cell = Math.max(AndroidUtilities.dp(68), (width - AndroidUtilities.dp(16)) / DOCK_LIMIT);
-        int gap = Math.max(0, (width - cell * DOCK_LIMIT) / 2);
+        int inner = Math.max(1, width - dockView.getPaddingLeft() - dockView.getPaddingRight());
+        int cell = Math.max(1, inner / DOCK_LIMIT);
+        int gap = Math.max(0, (inner - cell * DOCK_LIMIT) / 2);
         for (int i = 0; i < DOCK_LIMIT; i++) {
             AppIconCell view = dockCells[i];
             if (i < dock.size()) {
@@ -816,9 +818,6 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         editHoldArmed = true;
         editHoldX = ev.getX();
         editHoldY = ev.getY();
-        if (getParent() != null) {
-            getParent().requestDisallowInterceptTouchEvent(true);
-        }
         postDelayed(enterEditHold, EDIT_HOLD_MS);
     }
 
@@ -1023,8 +1022,20 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         float ghostW = extractGhost.getWidth() > 0 ? extractGhost.getWidth() : AndroidUtilities.dp(72);
         float ghostH = extractGhost.getHeight() > 0 ? extractGhost.getHeight() : AndroidUtilities.dp(96);
+        float iconCenterY = extractGhost instanceof AppIconCell && ((AppIconCell) extractGhost).iconHeight() > 0
+                ? ((AppIconCell) extractGhost).iconTop() + ((AppIconCell) extractGhost).iconHeight() / 2f
+                : ghostH / 2f;
         extractGhost.setX(lastTouchX - ghostW / 2f);
-        extractGhost.setY(lastTouchY - ghostH / 2f);
+        extractGhost.setY(lastTouchY - iconCenterY);
+        if (extractGhost.getWidth() == 0 && !ghostLayoutPosted) {
+            ghostLayoutPosted = true;
+            extractGhost.post(() -> {
+                ghostLayoutPosted = false;
+                if (extractGhost != null) {
+                    moveExtract(lastTouchX, lastTouchY);
+                }
+            });
+        }
         highlightCell = adapterPositionAt(lastTouchX, lastTouchY);
         if (gridPlaceholder != null) {
             gridPlaceholder.invalidate();
@@ -2602,6 +2613,14 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                         float top = (h - plateH) / 2f;
                         rect.set(left, top, left + plateW, top + plateH);
                         canvas.drawRoundRect(rect, AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
+                        paint.setColor(selected ? 0xFFFFFFFF : 0xFF8E8E93);
+                        float icon = Math.min(plateW - AndroidUtilities.dp(8), (plateH - AndroidUtilities.dp(8) - gap * (rows - 1)) / rows);
+                        float iconLeft = left + (plateW - icon) / 2f;
+                        float iconTop = top + (plateH - (icon * rows + gap * (rows - 1))) / 2f;
+                        for (int row = 0; row < rows; row++) {
+                            rect.set(iconLeft, iconTop + row * (icon + gap), iconLeft + icon, iconTop + row * (icon + gap) + icon);
+                            canvas.drawRoundRect(rect, icon * 0.28f, icon * 0.28f, paint);
+                        }
                         return;
                     }
                     if ("xxl".equals(size)) {
@@ -2800,7 +2819,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
             nameView.setText(title);
             requestLayout();
-            int slots = "stack".equals(this.form) ? 3 : "large".equals(this.shape) ? 7 : 9;
+            int slots = "stack".equals(this.form) ? stackRows : "large".equals(this.shape) ? 7 : 9;
             for (int i = 0; i < 9; i++) {
                 if (preview != null && i < preview.size() && i < slots) {
                     images[i].setVisibility(View.VISIBLE);
@@ -2859,11 +2878,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         private void layoutStackIcons(int plateLeft, int plateTop, int plateWidth, int plateHeight) {
             int pad = Math.max(AndroidUtilities.dp(8), Math.round(plateWidth * 0.14f));
             int gap = Math.max(AndroidUtilities.dp(5), Math.round(plateHeight * 0.05f));
-            int section = (plateHeight - pad * 2 - gap * 2) / 3;
+            int count = Math.max(2, Math.min(4, stackRows));
+            int section = (plateHeight - pad * 2 - gap * (count - 1)) / count;
             int icon = Math.max(AndroidUtilities.dp(16), Math.min(plateWidth - pad * 2, section));
             int radius = Math.max(AndroidUtilities.dp(6), icon / 5);
             for (int i = 0; i < 9; i++) {
-                if (i < 3) {
+                if (i < count) {
                     int x = plateLeft + (plateWidth - icon) / 2;
                     int y = plateTop + pad + i * (section + gap) + (section - icon) / 2;
                     images[i].setRoundRadius(radius);

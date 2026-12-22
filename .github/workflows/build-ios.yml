@@ -16,6 +16,7 @@ on:
 # Rebuild requested after build 65 was dropped while waiting for a macOS runner.
 # Rebuild requested after build 66 was dropped while waiting for a macOS runner.
 # Rebuild requested after build 67 was dropped while waiting for a macOS runner.
+# Rebuild requested so a sideload resign without App Groups no longer opens to a black screen.
 
 env:
   TELEGRAM_IOS_REF: '24638bc69bd083981b178dd1e7f921eebbf7fc46'
@@ -70,6 +71,8 @@ jobs:
           cp -R "$GITHUB_WORKSPACE/feature/ios/Feature/submodules/." submodules/
           echo "Feature files overlayed:"
           find "$GITHUB_WORKSPACE/feature/ios/Feature" -type f | sed "s|$GITHUB_WORKSPACE/feature/ios/Feature/||"
+          test -f submodules/TelegramUI/Sources/AppDelegate.swift
+          grep -q "telegramContainerUrl" submodules/TelegramUI/Sources/AppDelegate.swift
           # Optional: verify patch still applies cleanly for local docs
           if git apply --check --whitespace=nowarn "$GITHUB_WORKSPACE/feature/ios/Integration/telegram-ios.patch"; then
             echo "Integration patch checks clean against base (informational)."

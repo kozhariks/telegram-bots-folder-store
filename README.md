@@ -30,7 +30,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
 
-iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple Developer resign. The IPA is **fake-codesigned** (same idea as official Telegram-iOS CI unsigned builds).
+iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / LCSign / your Apple Developer resign. The IPA is **fake-codesigned** (same idea as official Telegram-iOS CI unsigned builds). After resign, Telegram opens even when the new signature has no App Group: data then lives in the app Documents folder.
 
 ## Behaviour
 
@@ -65,6 +65,7 @@ iOS: install with [Sideloadly](https://sideloadly.io/) / AltStore / your Apple D
 | `ChatListUI/Sources/BotsFolderStoreNode.swift` | Home screen, groups, dock, edit, drag, search, tap / long-press |
 | `ChatListUI/Sources/ChatListControllerNode.swift` | Folder swipe stays off while the bots home is in edit mode. Folder wallpaper sits behind the chat list |
 | `ChatListUI/Sources/ChatListController.swift` | Bots-home search, hidden tab bar and header buttons, edit mode closes search |
+| `TelegramUI/Sources/AppDelegate.swift` | If a sideload resign strips App Groups, store Telegram data in Documents so the app opens |
 
 Hooks (see patch): `ChatListV2PageView` and `ChatListContainerItemNode` (embed / show-hide), `ChatSettings` (`botsFolderStoreMode`), `ThemeSettingsController` (settings switch). Telegram 13.5 opens the chat list through `ChatListV2Screen`, so the home screen has to be attached there.
 

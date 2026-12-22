@@ -19,6 +19,7 @@ on:
 # Rebuild requested so a sideload resign without App Groups no longer opens to a black screen.
 # Rebuild requested after build 70 was dropped while waiting for a macOS runner.
 # Rebuild requested after build 71 was dropped while waiting for a macOS runner.
+# Rebuild requested for a release_arm64 IPA on the Xcode 27 runner.
 
 env:
   TELEGRAM_IOS_REF: '24638bc69bd083981b178dd1e7f921eebbf7fc46'
@@ -26,9 +27,9 @@ env:
 
 jobs:
   ios:
-    # Telegram-iOS tip needs Icon Composer (.icon) → Xcode 26+.
-    # macos-15 defaults to Xcode 16.4 and fails analysis; macos-26 ships Xcode 26.6.
-    runs-on: macos-26
+    # Telegram-iOS tip wants Xcode 27.1. macos-26 only has Xcode 26.6, whose
+    # optimized Swift crashes (ShareScreen / RichTextEditor SIL). xcode-27 ships 27.1.
+    runs-on: xcode-27
     timeout-minutes: 360
     permissions:
       contents: write  # gh release create (default GITHUB_TOKEN is read-only otherwise)
@@ -47,7 +48,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android || true
           sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes || true
           sudo rm -rf ~/Library/Developer/CoreSimulator || true
-          # Drop unused Xcode 26.x copies except the one we select later — reclaim tens of GB.
+          # Drop unused Xcode copies except the one we select later — reclaim tens of GB.
           brew cleanup -s || true
           df -h /
 
@@ -63,6 +64,50 @@ jobs:
           git checkout FETCH_HEAD
           git submodule update --init --recursive --depth 1 --jobs 8
           echo "Checked out $(git rev-parse HEAD)"
+          df -h /
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          ls /Applications | grep -i Xcode || true
+          WANT=$(python3 -c 'import json; print(json.load(open("'"$SOURCE_DIR"'/versions.json"))["xcode"])')
+          # Prefer exact versions.json match (27.1). Release opts need Xcode 27.
+          SELECTED=""
+          for cand in \
+            "Xcode_${WANT}.app" \
+            "Xcode_27.1.app" "Xcode_27.2.app" "Xcode_27.0.app" "Xcode_27.app" \
+            "Xcode.app"
+          do
+            if [[ -d "/Applications/${cand}" ]]; then
+              SELECTED="/Applications/${cand}"
+              break
+            fi
+          done
+          if [[ -z "$SELECTED" ]]; then
+            echo "No Xcode 27 found" >&2
+            exit 1
+          fi
+          echo "Using $SELECTED"
+          sudo xcode-select -s "$SELECTED/Contents/Developer"
+          # dav1d arm64-iPhoneOS.meson hardcodes /Applications/Xcode.app — keep that path.
+          sudo rm -f /Applications/Xcode.app
+          sudo ln -sfn "$SELECTED" /Applications/Xcode.app
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          # Free disk: drop unused Xcode_* copies (never delete the selected realpath / Xcode.app).
+          SELECTED_REAL="$(cd "$SELECTED" && pwd -P)"
+          for app in /Applications/Xcode_*.app; do
+            [[ -e "$app" ]] || continue
+            app_real="$(cd "$app" && pwd -P)"
+            if [[ "$app_real" == "$SELECTED_REAL" ]]; then
+              continue
+            fi
+            echo "Removing $app to free disk"
+            sudo rm -rf "$app" || true
+          done
+          # Ensure symlink still present after cleanup
+          ls -la /Applications/Xcode.app
+          test -d /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform
           df -h /
 
       - name: Apply bots-folder feature
@@ -81,38 +126,51 @@ jobs:
           else
             echo "Integration patch check failed (ok if Feature overlay already contains full files)."
           fi
-          # Tip uses UIView.reservedRegions (iOS 27.1 / Xcode 27). macos-26 runners ship
-          # Xcode 26.6 — replace only the call expressions (keep #available structure).
+          # Tip uses UIView.reservedRegions (iOS 27.1 / Xcode 27). Keep the calls on
+          # Xcode 27. On an older SDK, replace only the call expressions.
           python3 - <<'PY'
           from pathlib import Path
+          import subprocess
 
-          replacements = [
-              (
-                  Path("submodules/Display/Source/ReservedArea.swift"),
-                  r"return view.reservedRegions(kind: .occlusion).filter(\.isActive).map(\.frame)",
-                  "return [] // CI: Xcode26 SDK — no reservedRegions",
-              ),
-              (
-                  Path("submodules/Display/Source/WindowContent.swift"),
-                  r"return self.eventView.reservedRegions(kind: .division).first(where: \.isActive)?.frame",
-                  "return nil // CI: Xcode26 SDK — no reservedRegions",
-              ),
-          ]
-          for path, old, new in replacements:
-              text = path.read_text()
-              if "CI: Xcode26 SDK" in text and "reservedRegions(kind:" not in text:
-                  print(f"already patched {path}")
-                  continue
-              if old not in text:
-                  raise SystemExit(f"call site not found in {path}: {old!r}")
-              path.write_text(text.replace(old, new, 1))
-              print(f"patched call site in {path}")
+          sdk = subprocess.check_output(
+              ["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True
+          ).strip()
+          header = Path(sdk) / "System/Library/Frameworks/UIKit.framework/Headers/UIView.h"
+          has_api = header.exists() and "reservedRegions" in header.read_text(errors="ignore")
+          if has_api:
+              print(f"SDK has reservedRegions ({sdk}); leaving call sites unchanged")
+          else:
+              replacements = [
+                  (
+                      Path("submodules/Display/Source/ReservedArea.swift"),
+                      r"return view.reservedRegions(kind: .occlusion).filter(\.isActive).map(\.frame)",
+                      "return [] // CI: Xcode26 SDK — no reservedRegions",
+                  ),
+                  (
+                      Path("submodules/Display/Source/WindowContent.swift"),
+                      r"return self.eventView.reservedRegions(kind: .division).first(where: \.isActive)?.frame",
+                      "return nil // CI: Xcode26 SDK — no reservedRegions",
+                  ),
+              ]
+              for path, old, new in replacements:
+                  text = path.read_text()
+                  if "CI: Xcode26 SDK" in text and "reservedRegions(kind:" not in text:
+                      print(f"already patched {path}")
+                      continue
+                  if old not in text:
+                      raise SystemExit(f"call site not found in {path}: {old!r}")
+                  path.write_text(text.replace(old, new, 1))
+                  print(f"patched call site in {path}")
+              if any(
+                  "reservedRegions(kind:" in Path(p).read_text()
+                  for p in (
+                      "submodules/Display/Source/ReservedArea.swift",
+                      "submodules/Display/Source/WindowContent.swift",
+                  )
+              ):
+                  raise SystemExit("reservedRegions call sites still present")
+              print("reservedRegions call sites patched")
           PY
-          if grep -n "reservedRegions(kind:" submodules/Display/Source/ReservedArea.swift submodules/Display/Source/WindowContent.swift; then
-            echo "reservedRegions call sites still present" >&2
-            exit 1
-          fi
-          echo "reservedRegions call sites patched"
           df -h /
 
       - name: Write build configuration
@@ -176,52 +234,6 @@ jobs:
           openssl smime -inform der -verify -noverify -in "$PROFILES_DIR/Intents.mobileprovision" \
             | plutil -extract ExpirationDate raw -o - -
 
-      - name: Select Xcode
-        run: |
-          set -euo pipefail
-          ls /Applications | grep -i Xcode || true
-          WANT=$(python3 -c 'import json; print(json.load(open("'"$SOURCE_DIR"'/versions.json"))["xcode"])')
-          # Prefer exact versions.json match, else newest Xcode 27/26 (Icon Composer requires ≥26).
-          SELECTED=""
-          for cand in \
-            "Xcode_${WANT}.app" \
-            "Xcode_27.1.app" "Xcode_27.0.app" "Xcode_27.app" \
-            "Xcode_26.6.app" "Xcode_26.5.app" "Xcode_26.4.1.app" "Xcode_26.4.app" \
-            "Xcode_26.3.app" "Xcode_26.2.app" "Xcode_26.1.1.app" "Xcode_26.0.1.app" \
-            "Xcode.app"
-          do
-            if [[ -d "/Applications/${cand}" ]]; then
-              SELECTED="/Applications/${cand}"
-              break
-            fi
-          done
-          if [[ -z "$SELECTED" ]]; then
-            echo "No suitable Xcode ≥26 found" >&2
-            exit 1
-          fi
-          echo "Using $SELECTED"
-          sudo xcode-select -s "$SELECTED/Contents/Developer"
-          # dav1d arm64-iPhoneOS.meson hardcodes /Applications/Xcode.app — keep that path.
-          sudo rm -f /Applications/Xcode.app
-          sudo ln -sfn "$SELECTED" /Applications/Xcode.app
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-path
-          # Free disk: drop unused Xcode_* copies (never delete the selected realpath / Xcode.app).
-          SELECTED_REAL="$(cd "$SELECTED" && pwd -P)"
-          for app in /Applications/Xcode_*.app; do
-            [[ -e "$app" ]] || continue
-            app_real="$(cd "$app" && pwd -P)"
-            if [[ "$app_real" == "$SELECTED_REAL" ]]; then
-              continue
-            fi
-            echo "Removing $app to free disk"
-            sudo rm -rf "$app" || true
-          done
-          # Ensure symlink still present after cleanup
-          ls -la /Applications/Xcode.app
-          test -d /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform
-          df -h /
-
       - name: Build unsigned IPA
         run: |
           set -euo pipefail
@@ -229,8 +241,7 @@ jobs:
           BAZEL_USER_ROOT="/private/var/tmp/_bazel_telegram_bots"
           BUILD_NUMBER="${{ github.run_number }}"
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs || true
-          # Tip wants Xcode 27.1; macos-26 has 26.6 whose opt Swift crashes (ShareScreen /
-          # RichTextEditor SIL). Build debug_arm64 IPA for sideload instead of release_arm64.
+          # Release IPA: optimized, stripped, same size class as the earlier ~90 MB builds.
           OUTPUT_PATH="$SOURCE_DIR/build/artifacts"
           mkdir -p "$OUTPUT_PATH"
           python3 -u build-system/Make/Make.py \
@@ -239,7 +250,7 @@ jobs:
             build \
             --configurationPath=build-system/tezam-configuration.json \
             --codesigningInformationPath=build-system/fake-codesigning \
-            --configuration=debug_arm64 \
+            --configuration=release_arm64 \
             --buildNumber="$BUILD_NUMBER"
 
           # Bazel prints: Target //Telegram:Telegram up-to-date: bazel-bin/Telegram/Telegram.ipa
@@ -260,6 +271,12 @@ jobs:
             cp -L "$FOUND" "$DEST"
           fi
           ls -lh "$DEST"
+          SIZE=$(stat -f%z "$DEST")
+          # Debug IPAs with symbols land near 600 MB. A release IPA stays under 150 MB.
+          if [[ "$SIZE" -gt 157286400 ]]; then
+            echo "IPA is ${SIZE} bytes; expected a release build under 150 MB" >&2
+            exit 1
+          fi
           echo "IPA_PATH=$DEST" >> "$GITHUB_ENV"
 
       - name: Upload IPA artifact
@@ -285,8 +302,7 @@ jobs:
               --title "v0.1.0 — iOS unsigned IPA (#${{ github.run_number }})" \
               --notes "$(cat <<'EOF'
           ## iOS
-          Unsigned **debug** IPA (fake-codesigning). Built with Xcode 26.6 /
-          `debug_arm64` because tip release opts need Xcode 27.1.
+          Unsigned **release** IPA (fake-codesigning), `release_arm64` on Xcode 27.1.
 
           Install via Sideloadly / AltStore / your Apple Developer resign.
 

@@ -15,6 +15,7 @@ on:
 # Rebuild requested after the settings picker fix was dropped while waiting for a macOS runner.
 # Rebuild requested after build 65 was dropped while waiting for a macOS runner.
 # Rebuild requested after build 66 was dropped while waiting for a macOS runner.
+# Rebuild requested after build 67 was dropped while waiting for a macOS runner.
 
 env:
   TELEGRAM_IOS_REF: '24638bc69bd083981b178dd1e7f921eebbf7fc46'

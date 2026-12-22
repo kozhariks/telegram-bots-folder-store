@@ -14,15 +14,25 @@ enum BotsFolderStoreCatalog {
         var customGroups: [CustomGroup]
         var dock: [String]?
         var shapes: [String: String]
+        var forms: [String: String]
+        var titles: [String: String]
+        var orders: [String: [String]]
+        var hiddenApps: [String]
+        var hiddenGroups: [String]
         var iphoneFolders: Bool
 
-        static let empty = State(overrides: [:], customGroups: [], dock: nil, shapes: [:], iphoneFolders: true)
+        static let empty = State(overrides: [:], customGroups: [], dock: nil, shapes: [:], forms: [:], titles: [:], orders: [:], hiddenApps: [], hiddenGroups: [], iphoneFolders: true)
 
-        init(overrides: [String: String], customGroups: [CustomGroup], dock: [String]?, shapes: [String: String], iphoneFolders: Bool) {
+        init(overrides: [String: String], customGroups: [CustomGroup], dock: [String]?, shapes: [String: String], forms: [String: String], titles: [String: String], orders: [String: [String]], hiddenApps: [String], hiddenGroups: [String], iphoneFolders: Bool) {
             self.overrides = overrides
             self.customGroups = customGroups
             self.dock = dock
             self.shapes = shapes
+            self.forms = forms
+            self.titles = titles
+            self.orders = orders
+            self.hiddenApps = hiddenApps
+            self.hiddenGroups = hiddenGroups
             self.iphoneFolders = iphoneFolders
         }
 
@@ -32,6 +42,11 @@ enum BotsFolderStoreCatalog {
             self.customGroups = try container.decodeIfPresent([CustomGroup].self, forKey: .customGroups) ?? []
             self.dock = try container.decodeIfPresent([String].self, forKey: .dock)
             self.shapes = try container.decodeIfPresent([String: String].self, forKey: .shapes) ?? [:]
+            self.forms = try container.decodeIfPresent([String: String].self, forKey: .forms) ?? [:]
+            self.titles = try container.decodeIfPresent([String: String].self, forKey: .titles) ?? [:]
+            self.orders = try container.decodeIfPresent([String: [String]].self, forKey: .orders) ?? [:]
+            self.hiddenApps = try container.decodeIfPresent([String].self, forKey: .hiddenApps) ?? []
+            self.hiddenGroups = try container.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
             self.iphoneFolders = try container.decodeIfPresent(Bool.self, forKey: .iphoneFolders) ?? true
         }
     }
@@ -40,6 +55,8 @@ enum BotsFolderStoreCatalog {
         let id: String
         var title: String
     }
+
+    static let home = "home"
 
     static let builtIn: [Group] = [
         Group(id: "shopping", title: "Shopping", custom: false),
@@ -65,15 +82,74 @@ enum BotsFolderStoreCatalog {
     }
 
     static func groups(in state: State) -> [Group] {
-        var result = builtIn
-        for custom in state.customGroups {
+        var result = builtIn.filter { !state.hiddenGroups.contains($0.id) }
+        for custom in state.customGroups where !state.hiddenGroups.contains(custom.id) {
             result.append(Group(id: custom.id, title: custom.title, custom: true))
         }
         return result
     }
 
+    static func isHiddenApp(_ key: String, state: State) -> Bool {
+        return state.hiddenApps.contains(key)
+    }
+
+    static func hideApp(_ key: String, state: inout State) {
+        if !state.hiddenApps.contains(key) {
+            state.hiddenApps.append(key)
+        }
+        state.overrides.removeValue(forKey: key)
+        if var dock = state.dock {
+            dock.removeAll { $0 == key }
+            state.dock = dock
+        }
+    }
+
+    static func isCustomGroup(_ groupId: String, state: State) -> Bool {
+        return state.customGroups.contains { $0.id == groupId }
+    }
+
+    static func removeCustomGroup(_ groupId: String, state: inout State) {
+        guard isCustomGroup(groupId, state: state) else {
+            return
+        }
+        state.customGroups.removeAll { $0.id == groupId }
+        state.shapes.removeValue(forKey: groupId)
+        state.forms.removeValue(forKey: groupId)
+        state.titles.removeValue(forKey: groupId)
+        state.orders.removeValue(forKey: groupId)
+        state.overrides = state.overrides.filter { $0.value != groupId }
+    }
+
+    /// Removes a folder from the home screen and returns its apps to the grid.
+    static func dissolveGroup(_ groupId: String, state: inout State) {
+        if isCustomGroup(groupId, state: state) {
+            removeCustomGroup(groupId, state: &state)
+        } else {
+            if !state.hiddenGroups.contains(groupId) {
+                state.hiddenGroups.append(groupId)
+            }
+            state.shapes.removeValue(forKey: groupId)
+            state.forms.removeValue(forKey: groupId)
+            state.titles.removeValue(forKey: groupId)
+            state.orders.removeValue(forKey: groupId)
+            state.overrides = state.overrides.filter { $0.value != groupId }
+        }
+    }
+
     static func title(for groupId: String, state: State) -> String {
+        if let custom = state.titles[groupId], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return custom
+        }
         return groups(in: state).first(where: { $0.id == groupId })?.title ?? "Other"
+    }
+
+    static func setTitle(_ groupId: String, title: String, state: inout State) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            state.titles.removeValue(forKey: groupId)
+        } else {
+            state.titles[groupId] = trimmed
+        }
     }
 
     static func shape(for groupId: String, state: State) -> String {
@@ -82,6 +158,57 @@ enum BotsFolderStoreCatalog {
             return shape ?? "compact"
         }
         return "compact"
+    }
+
+    static func form(for groupId: String, state: State) -> String {
+        return state.forms[groupId] == "stack" ? "stack" : "square"
+    }
+
+    static func span(for groupId: String, state: State) -> Int {
+        if form(for: groupId, state: state) == "stack" {
+            return 1
+        }
+        switch shape(for: groupId, state: state) {
+        case "xxl":
+            return 4
+        case "large":
+            return 2
+        default:
+            return 1
+        }
+    }
+
+    /// Vertical plate height in home-grid cells: 2, 3 or 4.
+    static func stackRows(for groupId: String, state: State) -> Int {
+        if form(for: groupId, state: state) != "stack" {
+            return 1
+        }
+        switch shape(for: groupId, state: state) {
+        case "xxl":
+            return 4
+        case "large":
+            return 3
+        default:
+            return 2
+        }
+    }
+
+    static func setOrder(_ groupId: String, ids: [String], state: inout State) {
+        state.orders[groupId] = ids
+    }
+
+    static func sortedKeys(_ keys: [String], groupId: String, state: State) -> [String] {
+        guard let order = state.orders[groupId], !order.isEmpty, keys.count > 1 else {
+            return keys
+        }
+        return keys.sorted { left, right in
+            let leftIndex = order.firstIndex(of: left) ?? Int.max
+            let rightIndex = order.firstIndex(of: right) ?? Int.max
+            if leftIndex == rightIndex {
+                return left < right
+            }
+            return leftIndex < rightIndex
+        }
     }
 
     static let iphoneFoldersKey = "botsFolderStore.iphoneFolders"
@@ -99,8 +226,13 @@ enum BotsFolderStoreCatalog {
 
     static func groupId(for peer: EnginePeer, state: State) -> String {
         let key = peerKey(peer.id)
-        if let override = state.overrides[key], groups(in: state).contains(where: { $0.id == override }) {
-            return override
+        if let override = state.overrides[key] {
+            if override == home {
+                return home
+            }
+            if groups(in: state).contains(where: { $0.id == override }) {
+                return override
+            }
         }
         return classify(peer)
     }

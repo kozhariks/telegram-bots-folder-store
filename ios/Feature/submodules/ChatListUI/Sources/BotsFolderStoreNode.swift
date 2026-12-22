@@ -9,39 +9,110 @@ import AccountContext
 import AvatarNode
 import LocalizedPeerData
 
-/// iOS-style Mini App home screen.
-/// Tap an icon to open the Mini App. Long-press opens the chat.
-/// A group expands from its icon when iPhone-style groups are on.
-public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+/// Mini App home screen for a bots-only folder.
+/// Tap opens the Mini App. Long-press on an icon opens the chat.
+/// Hold an empty spot for two seconds to edit.
+public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIGestureRecognizerDelegate, UITextFieldDelegate {
     private struct Item: Equatable {
         let peer: EnginePeer
         let unread: Int
+        var key: String { BotsFolderStoreCatalog.peerKey(peer.id) }
         static func ==(lhs: Item, rhs: Item) -> Bool {
             return lhs.peer.id == rhs.peer.id && lhs.unread == rhs.unread
         }
+    }
+
+    private enum CellKind {
+        case group(String)
+        case app(String)
+        case spacer
+        case hold(String)
+    }
+
+    private struct Cell {
+        let kind: CellKind
+        let column: Int
+        let row: Int
+        let span: Int
+        let rows: Int
+        var frame: CGRect
+        var iconFrame: CGRect
     }
 
     private let context: AccountContext
     private var presentationData: PresentationData
     public var openBotChat: ((EnginePeer) -> Void)?
     public var openBotApp: ((EnginePeer) -> Void)?
+    public var onEditingChanged: ((Bool) -> Void)?
 
+    private let wallpaperView = UIImageView()
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
+    private let toneView = UIView()
+    private var wallpaperMotionLink: CADisplayLink?
     private let emptyLabel = ImmediateTextNode()
-    private let editButton = UIButton(type: .system)
+    private let searchField = UITextField()
+    private let doneButton = UIButton(type: .system)
+    private let dockHint = UILabel()
     private let dock = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
-    private var dockButtons: [BotsFolderIconView] = []
-    private var collectionView: UICollectionView?
-    private var overlay: BotsFolderGroupOverlay?
+    private let scrollView = UIScrollView()
+    private let contentView = UIView()
+    private var cells: [Cell] = []
+    private var cellViews: [UIView] = []
+    private var dockIcons: [BotsFolderIconView] = []
+    private var overlay: UIView?
+    private var overlayGroupId: String?
+    private var overlayIcons: [BotsFolderIconView] = []
+    private var shapeSheet: BotsFolderShapeSheet?
     private var items: [Item] = []
     private var state: BotsFolderStoreCatalog.State = .empty
     private var editingLayout = false
     private var disposable: Disposable?
+    private var searchDisposable: Disposable?
     private var validLayout: (CGSize, UIEdgeInsets)?
+    private var searchQuery = ""
+    private var hostSearchActive = false
 
-    private static let columns: CGFloat = 4
-    private static let inset: CGFloat = 18
-    private static let spacing: CGFloat = 14
-    private static let dockLimit = 4
+    public var isEditingHome: Bool {
+        return self.editingLayout
+    }
+
+    public func setAppSearch(_ query: String, active: Bool) {
+        self.hostSearchActive = active
+        self.searchQuery = active ? query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        if !active {
+            self.searchDisposable?.dispose()
+            self.storeResults = []
+            self.searchField.text = ""
+            self.rebuild()
+            return
+        }
+        self.searchField.isHidden = false
+        self.searchField.text = self.searchQuery
+        self.searchField.becomeFirstResponder()
+        self.runStoreSearch()
+        self.rebuild()
+    }
+
+    public func refreshAppearance() {
+        self.reloadWallpaper()
+    }
+    private var storeResults: [EnginePeer] = []
+    private var searchRows: [UIView] = []
+
+    private var editHoldTimer: Foundation.Timer?
+    private var editHoldPoint = CGPoint.zero
+    private var pressStartedEditing = false
+    private var dragKey: String?
+    private var dragGhost: BotsFolderIconView?
+    private var dockInsertIndex = -1
+    private var settleKey: String?
+    private var settleGroupId: String?
+
+    private static let columns = 4
+    private static let dockLimit = 5
+    private static let editHold: TimeInterval = 2.0
+    private static let inset: CGFloat = 12
+    private static let cellHeight: CGFloat = 100
 
     public init(context: AccountContext, presentationData: PresentationData) {
         self.context = context
@@ -56,23 +127,46 @@ public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSourc
         self.updateEmptyText()
     }
 
-    deinit { self.disposable?.dispose() }
+    deinit {
+        self.disposable?.dispose()
+        self.searchDisposable?.dispose()
+        self.editHoldTimer?.invalidate()
+        self.wallpaperMotionLink?.invalidate()
+        if BotsFolderStoreHelper.blocksFolderSwipe {
+            BotsFolderStoreHelper.blocksFolderSwipe = false
+        }
+    }
 
     override public func didLoad() {
         super.didLoad()
-        let layout = UICollectionViewFlowLayout()
-        layout.minimumInteritemSpacing = Self.spacing
-        layout.minimumLineSpacing = 18
-        let collectionView = UICollectionView(frame: self.bounds, collectionViewLayout: layout)
-        collectionView.backgroundColor = .clear
-        collectionView.alwaysBounceVertical = true
-        collectionView.showsVerticalScrollIndicator = false
-        collectionView.contentInsetAdjustmentBehavior = .never
-        collectionView.dataSource = self
-        collectionView.delegate = self
-        collectionView.register(BotsFolderGroupCell.self, forCellWithReuseIdentifier: BotsFolderGroupCell.reuseId)
-        self.view.addSubview(collectionView)
-        self.collectionView = collectionView
+        self.wallpaperView.contentMode = .scaleAspectFill
+        self.wallpaperView.clipsToBounds = true
+        self.view.addSubview(self.wallpaperView)
+        self.blurView.isUserInteractionEnabled = false
+        self.view.addSubview(self.blurView)
+        self.toneView.isUserInteractionEnabled = false
+        self.view.addSubview(self.toneView)
+
+        self.scrollView.backgroundColor = .clear
+        self.scrollView.alwaysBounceVertical = true
+        self.scrollView.showsVerticalScrollIndicator = false
+        self.scrollView.contentInsetAdjustmentBehavior = .never
+        self.scrollView.delaysContentTouches = false
+        self.scrollView.delegate = self
+        self.scrollView.addSubview(self.contentView)
+        self.view.addSubview(self.scrollView)
+
+        self.searchField.placeholder = "Поиск"
+        self.searchField.borderStyle = .none
+        self.searchField.backgroundColor = UIColor.white.withAlphaComponent(0.22)
+        self.searchField.layer.cornerRadius = 12
+        self.searchField.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 36))
+        self.searchField.leftViewMode = .always
+        self.searchField.clearButtonMode = .whileEditing
+        self.searchField.returnKeyType = .search
+        self.searchField.delegate = self
+        self.searchField.addTarget(self, action: #selector(self.searchChanged), for: .editingChanged)
+        self.view.addSubview(self.searchField)
 
         self.dock.clipsToBounds = true
         self.dock.layer.cornerRadius = 28
@@ -80,52 +174,88 @@ public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSourc
         for _ in 0 ..< Self.dockLimit {
             let icon = BotsFolderIconView()
             icon.isHidden = true
-            icon.onTap = { [weak self] peer in self?.openBotApp?(peer) }
-            icon.onLongPress = { [weak self] peer in self?.openBotChat?(peer) }
+            icon.isUserInteractionEnabled = false
             self.dock.contentView.addSubview(icon)
-            self.dockButtons.append(icon)
+            self.dockIcons.append(icon)
         }
 
-        self.editButton.setTitle("Edit", for: .normal)
-        self.editButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        self.editButton.addTarget(self, action: #selector(self.toggleEdit), for: .touchUpInside)
-        self.view.addSubview(self.editButton)
+        self.dockHint.text = "Перетащите приложение в нижнюю панель"
+        self.dockHint.font = UIFont.systemFont(ofSize: 12)
+        self.dockHint.textAlignment = .center
+        self.dockHint.textColor = UIColor.white.withAlphaComponent(0.92)
+        self.dockHint.isHidden = true
+        self.view.addSubview(self.dockHint)
+
+        self.doneButton.setTitle("Готово", for: .normal)
+        self.doneButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        self.doneButton.setTitleColor(.white, for: .normal)
+        self.doneButton.backgroundColor = UIColor(red: 0.16, green: 0.62, blue: 1, alpha: 1)
+        self.doneButton.layer.cornerRadius = 16
+        self.doneButton.addTarget(self, action: #selector(self.finishEditing), for: .touchUpInside)
+        self.doneButton.isHidden = true
+        self.view.addSubview(self.doneButton)
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(self.handleTap(_:)))
+        tap.delegate = self
+        self.view.addGestureRecognizer(tap)
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(self.handlePress(_:)))
+        press.minimumPressDuration = 0.45
+        press.delegate = self
+        self.view.addGestureRecognizer(press)
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(self.handleEditHold(_:)))
+        hold.minimumPressDuration = 0.01
+        hold.delegate = self
+        hold.cancelsTouchesInView = false
+        self.view.addGestureRecognizer(hold)
+
+        self.reloadWallpaper()
         self.reload()
     }
 
     public func updatePresentationData(_ presentationData: PresentationData) {
         self.presentationData = presentationData
         self.updateEmptyText()
-        self.collectionView?.reloadData()
-        self.layoutDock()
+        self.searchField.textColor = presentationData.theme.list.itemPrimaryTextColor
         if let (size, insets) = self.validLayout {
             self.updateLayout(size: size, insets: insets, transition: .immediate)
         }
+        self.rebuild()
     }
 
     public func updateLayout(size: CGSize, insets: UIEdgeInsets, transition: ContainedViewLayoutTransition) {
         self.validLayout = (size, insets)
-        let dockHeight: CGFloat = 86
-        let dockFrame = CGRect(x: 16, y: size.height - insets.bottom - dockHeight - 8, width: size.width - 32, height: dockHeight)
-        transition.updateFrame(view: self.dock, frame: dockFrame)
-        self.layoutDock()
-        transition.updateFrame(view: self.editButton, frame: CGRect(x: size.width - 72, y: insets.top + 4, width: 60, height: 32))
-        var contentInsets = insets
-        contentInsets.top += 40
-        contentInsets.bottom += dockHeight + 24
-        if let collectionView = self.collectionView {
-            transition.updateFrame(view: collectionView, frame: CGRect(origin: .zero, size: size))
-            collectionView.contentInset = contentInsets
-            collectionView.scrollIndicatorInsets = contentInsets
+        self.wallpaperView.frame = CGRect(origin: .zero, size: size)
+        self.blurView.frame = self.wallpaperView.frame
+        self.toneView.frame = self.wallpaperView.frame
+        self.reloadWallpaper()
+        let searchTop = insets.top + 6
+        self.searchField.frame = CGRect(x: 16, y: searchTop, width: size.width - 32, height: 36)
+        self.doneButton.sizeToFit()
+        let doneWidth = max(76, self.doneButton.bounds.width)
+        self.doneButton.frame = CGRect(x: size.width - doneWidth - 12, y: searchTop + 2, width: doneWidth, height: 32)
+        if self.editingLayout {
+            self.searchField.frame.size.width = max(80, size.width - doneWidth - 36)
         }
+
+        let dockHeight: CGFloat = 92
+        let dockBottom = insets.bottom + 10
+        let dockFrame = CGRect(x: 12, y: size.height - dockBottom - dockHeight, width: size.width - 24, height: dockHeight)
+        transition.updateFrame(view: self.dock, frame: dockFrame)
+        self.dockHint.frame = CGRect(x: 16, y: dockFrame.minY - 22, width: size.width - 32, height: 18)
+
+        var contentInsets = insets
+        contentInsets.top = self.searchField.frame.maxY + 8
+        contentInsets.bottom = dockHeight + dockBottom + 16
+        self.scrollView.frame = CGRect(origin: .zero, size: size)
+        self.scrollView.contentInset = contentInsets
+        self.scrollView.scrollIndicatorInsets = contentInsets
+
         let emptySize = self.emptyLabel.updateLayout(CGSize(width: max(1, size.width - 48), height: size.height))
         transition.updateFrame(node: self.emptyLabel, frame: CGRect(x: floor((size.width - emptySize.width) / 2), y: floor((size.height - emptySize.height) / 2), width: emptySize.width, height: emptySize.height))
-        let empty = self.items.isEmpty
-        self.emptyLabel.isHidden = !empty
-        self.collectionView?.isHidden = empty
-        self.dock.isHidden = empty
-        self.editButton.isHidden = empty
-        self.editButton.setTitleColor(self.presentationData.theme.list.itemAccentColor, for: .normal)
+        self.layoutDock()
+        self.rebuild()
+        self.overlay?.frame = CGRect(origin: .zero, size: size)
+        self.shapeSheet?.frame = CGRect(origin: .zero, size: size)
     }
 
     public func reload() {
@@ -159,131 +289,1021 @@ public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSourc
         }
         |> deliverOnMainQueue).startStrict(next: { [weak self] items in
             guard let self else { return }
-            self.items = items
-            self.collectionView?.reloadData()
-            self.layoutDock()
+            self.items = items.filter { !BotsFolderStoreCatalog.isHiddenApp($0.key, state: self.state) }
+            self.rebuild()
             if let (size, insets) = self.validLayout {
                 self.updateLayout(size: size, insets: insets, transition: .immediate)
             }
         })
     }
 
-    private func persist() {
-        BotsFolderStoreCatalog.save(self.state, accountId: self.context.account.peerId.toInt64())
-        self.collectionView?.reloadData()
-        self.layoutDock()
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
     }
 
-    private func visibleGroups() -> [BotsFolderStoreCatalog.Group] {
-        BotsFolderStoreCatalog.groups(in: self.state).filter { $0.custom || !self.members(of: $0.id).isEmpty }
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if self.shapeSheet != nil || self.searchField.isFirstResponder {
+            return false
+        }
+        if let view = touch.view, view.isDescendant(of: self.searchField) || view.isDescendant(of: self.doneButton) {
+            return false
+        }
+        return true
+    }
+
+    private func persist() {
+        BotsFolderStoreCatalog.save(self.state, accountId: self.context.account.peerId.toInt64())
+        self.rebuild()
+    }
+
+    private func visibleItems() -> [Item] {
+        return self.items.filter { !BotsFolderStoreCatalog.isHiddenApp($0.key, state: self.state) }
+    }
+
+    private func item(for key: String) -> Item? {
+        return self.visibleItems().first { $0.key == key }
+    }
+
+    private func isDocked(_ key: String) -> Bool {
+        return self.state.dock?.contains(key) == true
+    }
+
+    private func dockKeys() -> [String] {
+        guard let dock = self.state.dock else { return [] }
+        return dock.filter { self.item(for: $0) != nil }.prefix(Self.dockLimit).map { $0 }
     }
 
     private func members(of groupId: String) -> [Item] {
-        self.items.filter { BotsFolderStoreCatalog.groupId(for: $0.peer, state: self.state) == groupId }
+        let keys = self.visibleItems().compactMap { item -> String? in
+            if self.isDocked(item.key) { return nil }
+            return BotsFolderStoreCatalog.groupId(for: item.peer, state: self.state) == groupId ? item.key : nil
+        }
+        return BotsFolderStoreCatalog.sortedKeys(keys, groupId: groupId, state: self.state).compactMap { self.item(for: $0) }
     }
 
-    private func dockItems() -> [Item] {
-        let keys = self.state.dock ?? self.items.prefix(Self.dockLimit).map { BotsFolderStoreCatalog.peerKey($0.peer.id) }
-        return keys.compactMap { key in self.items.first(where: { BotsFolderStoreCatalog.peerKey($0.peer.id) == key }) }.prefix(Self.dockLimit).map { $0 }
+    private func looseApps() -> [Item] {
+        return self.visibleItems().filter { item in
+            !self.isDocked(item.key) && BotsFolderStoreCatalog.groupId(for: item.peer, state: self.state) == BotsFolderStoreCatalog.home
+        }
+    }
+
+    private func homeSlots(movingKey: String? = nil) -> [String] {
+        let allowed = Set(self.looseApps().map(\.key))
+        let saved = self.state.orders[BotsFolderStoreCatalog.home] ?? []
+        var slots: [String] = []
+        var placed = Set<String>()
+        for id in saved {
+            if id.isEmpty || id == "0" {
+                slots.append("")
+            } else if id == movingKey {
+                slots.append(id)
+                placed.insert(id)
+            } else if allowed.contains(id), placed.insert(id).inserted {
+                slots.append(id)
+            } else if !placed.contains(id) {
+                slots.append("")
+            }
+        }
+        for item in self.looseApps() where placed.insert(item.key).inserted {
+            slots.append(item.key)
+        }
+        while slots.last == "" { slots.removeLast() }
+        return slots
+    }
+
+    private func rebuild() {
+        guard self.isNodeLoaded else { return }
+        let searching = self.hostSearchActive || !self.searchQuery.isEmpty
+        let empty = self.visibleItems().isEmpty
+        self.emptyLabel.isHidden = searching || !empty
+        self.scrollView.isHidden = empty && !searching
+        self.searchField.isHidden = empty && !self.hostSearchActive
+        self.dock.isHidden = empty || searching
+        self.doneButton.isHidden = !self.editingLayout || searching
+        self.dockHint.isHidden = !self.editingLayout || searching || empty
+        self.layoutDock()
+        if searching {
+            self.renderSearch()
+            return
+        }
+        self.searchRows.forEach { $0.removeFromSuperview() }
+        self.searchRows.removeAll()
+        self.layoutGrid()
+    }
+
+    private func layoutGrid() {
+        self.cellViews.forEach { $0.removeFromSuperview() }
+        self.cellViews.removeAll()
+        self.cells.removeAll()
+        guard let (size, _) = self.validLayout else { return }
+        let width = size.width
+        let available = max(1, width - Self.inset * 2)
+        let columnWidth = floor(available / CGFloat(Self.columns))
+
+        var groups: [(CellKind, Int, Int)] = []
+        for group in BotsFolderStoreCatalog.groups(in: self.state) {
+            let members = self.members(of: group.id)
+            if members.isEmpty && !group.custom { continue }
+            if members.count == 1 {
+                groups.append((.app(members[0].key), 1, 1))
+                continue
+            }
+            groups.append((.group(group.id), BotsFolderStoreCatalog.span(for: group.id, state: self.state), BotsFolderStoreCatalog.stackRows(for: group.id, state: self.state)))
+        }
+
+        let slots = self.homeSlots()
+        var shown = slots.count
+        if self.editingLayout {
+            while shown % Self.columns != 0 { shown += 1 }
+            shown += Self.columns
+        }
+        var loose: [(CellKind, Int, Int)] = []
+        for index in 0 ..< shown {
+            let key = index < slots.count ? slots[index] : ""
+            if key.isEmpty || self.item(for: key) == nil {
+                loose.append((.spacer, 1, 1))
+            } else {
+                loose.append((.app(key), 1, 1))
+            }
+        }
+
+        var occupied: [String?] = []
+        func firstFit(span: Int, rows: Int) -> Int {
+            var slot = 0
+            while true {
+                let column = slot % Self.columns
+                if column + span > Self.columns {
+                    slot += Self.columns - column
+                    continue
+                }
+                var free = true
+                for row in 0 ..< rows where free {
+                    for columnOffset in 0 ..< span {
+                        let index = slot + row * Self.columns + columnOffset
+                        if index < occupied.count, occupied[index] != nil {
+                            free = false
+                            break
+                        }
+                    }
+                }
+                if free { return slot }
+                slot += 1
+            }
+        }
+
+        var placed: [(CellKind, Int, Int, Int)] = []
+        for item in groups + loose {
+            let slot = firstFit(span: item.1, rows: item.2)
+            let needed = slot + (item.2 - 1) * Self.columns + item.1
+            while occupied.count < needed { occupied.append(nil) }
+            let mark = "1"
+            for row in 0 ..< item.2 {
+                for column in 0 ..< item.1 {
+                    occupied[slot + row * Self.columns + column] = mark
+                }
+            }
+            placed.append((item.0, slot % Self.columns, slot / Self.columns, item.1))
+            _ = item.2
+        }
+
+        let rowCount = max(1, Int(ceil(Double(occupied.count) / Double(Self.columns))))
+        for entry in placed {
+            let rows: Int
+            if case let .group(groupId) = entry.0 {
+                rows = BotsFolderStoreCatalog.stackRows(for: groupId, state: self.state)
+            } else {
+                rows = 1
+            }
+            let frame = CGRect(
+                x: Self.inset + CGFloat(entry.1) * columnWidth,
+                y: CGFloat(entry.2) * Self.cellHeight,
+                width: columnWidth * CGFloat(entry.3),
+                height: Self.cellHeight * CGFloat(rows)
+            )
+            var iconFrame = CGRect(x: frame.midX - 30, y: frame.minY + 6, width: 60, height: 60)
+            if case .group = entry.0 {
+                iconFrame = self.plateFrame(in: frame, groupId: {
+                    if case let .group(groupId) = entry.0 { return groupId }
+                    return ""
+                }())
+            }
+            let cell = Cell(kind: entry.0, column: entry.1, row: entry.2, span: entry.3, rows: rows, frame: frame, iconFrame: iconFrame)
+            self.cells.append(cell)
+            if let view = self.view(for: cell) {
+                view.frame = frame
+                self.contentView.addSubview(view)
+                self.cellViews.append(view)
+            }
+        }
+        let contentHeight = CGFloat(rowCount) * Self.cellHeight + 12
+        self.contentView.frame = CGRect(x: 0, y: 0, width: width, height: contentHeight)
+        self.scrollView.contentSize = CGSize(width: width, height: contentHeight)
+        self.applyJiggle()
+        if let settleKey = self.settleKey, let view = self.cellViews.enumerated().first(where: { index, _ in
+            if case let .app(key) = self.cells[index].kind { return key == settleKey }
+            return false
+        })?.element {
+            view.transform = CGAffineTransform(scaleX: 0.72, y: 0.72)
+            view.alpha = 0.35
+            UIView.animate(withDuration: 0.22) {
+                view.transform = .identity
+                view.alpha = 1
+            }
+            self.settleKey = nil
+        }
+        if let settleGroupId = self.settleGroupId, let view = self.cellViews.enumerated().first(where: { index, _ in
+            if case let .group(groupId) = self.cells[index].kind { return groupId == settleGroupId }
+            return false
+        })?.element {
+            view.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
+            UIView.animate(withDuration: 0.22) { view.transform = .identity }
+            self.settleGroupId = nil
+        }
+    }
+
+    private func plateFrame(in frame: CGRect, groupId: String) -> CGRect {
+        let form = BotsFolderStoreCatalog.form(for: groupId, state: self.state)
+        let shape = BotsFolderStoreCatalog.shape(for: groupId, state: self.state)
+        if form == "stack" {
+            let plateWidth = min(frame.width - 16, 64)
+            let plateHeight = max(108, frame.height - 28)
+            return CGRect(x: frame.minX + floor((frame.width - plateWidth) / 2), y: frame.minY + 4, width: plateWidth, height: plateHeight)
+        }
+        let side: CGFloat
+        if shape == "xxl" {
+            side = min(frame.width - 24, 168)
+        } else if shape == "large" {
+            side = min(frame.width - 16, 156)
+        } else {
+            side = 64
+        }
+        return CGRect(x: frame.minX + floor((frame.width - side) / 2), y: frame.minY + 4, width: side, height: side)
+    }
+
+    private func view(for cell: Cell) -> UIView? {
+        switch cell.kind {
+        case .spacer, .hold:
+            if self.editingLayout, case .spacer = cell.kind {
+                let slot = UIView(frame: CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height))
+                let plate = UIView(frame: CGRect(x: floor((cell.frame.width - 60) / 2), y: 6, width: 60, height: 60))
+                plate.backgroundColor = UIColor.white.withAlphaComponent(0.16)
+                plate.layer.cornerRadius = 16
+                slot.addSubview(plate)
+                slot.isUserInteractionEnabled = false
+                return slot
+            }
+            return nil
+        case let .app(key):
+            guard let item = self.item(for: key) else { return nil }
+            let icon = BotsFolderIconView()
+            icon.frame = CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height)
+            icon.isUserInteractionEnabled = false
+            icon.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: item.unread, editing: self.editingLayout, showTitle: true)
+            return icon
+        case let .group(groupId):
+            let members = self.members(of: groupId)
+            let plate = BotsFolderPlateView()
+            plate.frame = CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height)
+            plate.isUserInteractionEnabled = false
+            plate.configure(
+                context: self.context,
+                presentationData: self.presentationData,
+                title: BotsFolderStoreCatalog.title(for: groupId, state: self.state),
+                preview: members.map(\.peer),
+                unread: members.reduce(0) { $0 + $1.unread },
+                shape: BotsFolderStoreCatalog.shape(for: groupId, state: self.state),
+                form: BotsFolderStoreCatalog.form(for: groupId, state: self.state),
+                editing: self.editingLayout
+            )
+            return plate
+        }
     }
 
     private func layoutDock() {
-        let items = self.dockItems()
+        let keys = self.dockKeys()
+        var shown = keys
+        let dragging = self.dragKey
+        if self.dockInsertIndex >= 0, let dragging, shown.count < Self.dockLimit, !shown.contains(dragging) {
+            let insert = max(0, min(self.dockInsertIndex, shown.count))
+            shown.insert("", at: insert)
+        }
+        let columns = shown.count > 4 ? 5 : 4
         let width = self.dock.bounds.width
-        let icon: CGFloat = 52
-        let gap = max(8, (width - icon * CGFloat(Self.dockLimit)) / CGFloat(Self.dockLimit + 1))
-        for index in 0 ..< self.dockButtons.count {
-            let button = self.dockButtons[index]
-            let x = gap + CGFloat(index) * (icon + gap)
-            button.frame = CGRect(x: x, y: 10, width: icon, height: 66)
-            if index < items.count {
-                button.isHidden = false
-                button.configure(context: self.context, presentationData: self.presentationData, peer: items[index].peer, unread: items[index].unread, editing: false, showTitle: false)
+        let inner = max(1, width - 16)
+        let cell = max(1, inner / CGFloat(columns))
+        let gap = max(0, (inner - cell * CGFloat(columns)) / 2)
+        var slot = 0
+        for index in 0 ..< self.dockIcons.count {
+            let icon = self.dockIcons[index]
+            if slot < shown.count, !shown[slot].isEmpty, let item = self.item(for: shown[slot]) {
+                icon.isHidden = false
+                icon.frame = CGRect(x: 8 + gap + CGFloat(slot) * cell, y: 8, width: cell, height: 78)
+                icon.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: 0, editing: self.editingLayout, showTitle: true)
+                slot += 1
+            } else if slot < shown.count {
+                icon.isHidden = true
+                slot += 1
             } else {
-                button.isHidden = true
+                icon.isHidden = true
             }
+        }
+        self.dock.isHidden = self.visibleItems().isEmpty || self.hostSearchActive || !self.searchQuery.isEmpty || (keys.isEmpty && !self.editingLayout && self.dockInsertIndex < 0)
+    }
+
+    private func applyJiggle() {
+        for view in self.cellViews + self.dockIcons {
+            view.layer.removeAnimation(forKey: "jiggle")
+            guard self.editingLayout else { continue }
+            let animation = CAKeyframeAnimation(keyPath: "transform.rotation")
+            animation.values = [-0.03, 0.03, -0.03]
+            animation.duration = 0.18
+            animation.repeatCount = .infinity
+            view.layer.add(animation, forKey: "jiggle")
         }
     }
 
-    @objc private func toggleEdit() {
-        self.editingLayout.toggle()
-        self.editButton.setTitle(self.editingLayout ? "Done" : "Edit", for: .normal)
-        self.collectionView?.reloadData()
+    @objc private func finishEditing() {
+        self.setEditing(false)
     }
 
-    private func openGroup(_ group: BotsFolderStoreCatalog.Group, from cell: UICollectionViewCell?) {
-        let members = self.members(of: group.id)
-        let overlay = self.overlay ?? BotsFolderGroupOverlay()
-        self.overlay = overlay
-        if overlay.superview == nil { self.view.addSubview(overlay) }
-        overlay.frame = self.bounds
-        let source = cell?.convert(cell?.bounds ?? .zero, to: self.view) ?? CGRect(x: self.bounds.midX, y: self.bounds.midY, width: 60, height: 60)
-        overlay.present(
-            title: group.title,
-            items: members.map { ($0.peer, $0.unread) },
-            context: self.context,
-            presentationData: self.presentationData,
-            source: source,
-            zoom: BotsFolderStoreCatalog.iphoneFoldersEnabled(),
-            onOpenApp: { [weak self] peer in self?.openBotApp?(peer) },
-            onOpenChat: { [weak self] peer in self?.openBotChat?(peer) },
-            onClose: { [weak overlay] in overlay?.dismissOverlay() }
-        )
+    private func setEditing(_ editing: Bool) {
+        guard self.editingLayout != editing else { return }
+        self.editingLayout = editing
+        BotsFolderStoreHelper.blocksFolderSwipe = editing
+        self.onEditingChanged?(editing)
+        self.searchField.resignFirstResponder()
+        if editing && self.hostSearchActive {
+            self.setAppSearch("", active: false)
+        }
+        if let (size, insets) = self.validLayout {
+            self.updateLayout(size: size, insets: insets, transition: .immediate)
+        } else {
+            self.rebuild()
+        }
+        if editing {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
     }
 
-    public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        self.visibleGroups().count
-    }
-
-    public func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: BotsFolderGroupCell.reuseId, for: indexPath) as! BotsFolderGroupCell
-        let group = self.visibleGroups()[indexPath.item]
-        let members = self.members(of: group.id)
-        cell.configure(
-            context: self.context,
-            presentationData: self.presentationData,
-            title: members.count == 1 ? (members[0].peer.compactDisplayTitle) : group.title,
-            preview: members.prefix(9).map { $0.peer },
-            unread: members.reduce(0) { $0 + $1.unread },
-            large: members.count > 1 && BotsFolderStoreCatalog.shape(for: group.id, state: self.state) != "compact",
-            editing: self.editingLayout,
-            singleApp: members.count == 1
-        )
-        return cell
-    }
-
-    public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        let group = self.visibleGroups()[indexPath.item]
-        let members = self.members(of: group.id)
-        if members.count == 1, !self.editingLayout {
-            self.openBotApp?(members[0].peer)
+    @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        let point = gesture.location(in: self.view)
+        if self.overlay != nil {
+            if self.editingLayout, self.handleMinus(at: point) { return }
+            if let overlay = self.overlay, overlay.bounds.contains(point), self.overlayIcon(at: point) == nil {
+                self.closeOverlay()
+            } else if let peer = self.overlayIcon(at: point), !self.editingLayout {
+                self.openBotApp?(peer)
+                self.closeOverlay()
+            }
+            return
+        }
+        if self.editingLayout, self.handleMinus(at: point) { return }
+        if self.hostSearchActive || !self.searchQuery.isEmpty {
+            if let peer = self.searchPeer(at: point) {
+                self.openBotApp?(peer)
+            }
+            return
+        }
+        if let dockPeer = self.dockPeer(at: point) {
+            if !self.editingLayout { self.openBotApp?(dockPeer) }
+            return
+        }
+        if let cell = self.cell(at: point, hitsIcon: true) {
+            switch cell.kind {
+            case let .app(key):
+                if !self.editingLayout, let item = self.item(for: key) {
+                    self.openBotApp?(item.peer)
+                }
+            case let .group(groupId):
+                self.openGroup(groupId)
+            case .spacer, .hold:
+                break
+            }
             return
         }
         if self.editingLayout {
-            self.state.shapes[group.id] = BotsFolderStoreCatalog.shape(for: group.id, state: self.state) == "large" ? "compact" : "large"
+            self.setEditing(false)
+        }
+    }
+
+    @objc private func handlePress(_ gesture: UILongPressGestureRecognizer) {
+        let point = gesture.location(in: self.view)
+        switch gesture.state {
+        case .began:
+            self.pressStartedEditing = self.editingLayout
+            self.cancelEditHold()
+            if self.overlay != nil {
+                if self.editingLayout, let peer = self.overlayIcon(at: point) {
+                    self.beginDrag(key: BotsFolderStoreCatalog.peerKey(peer.id), fromDock: false, at: point)
+                    self.overlay?.isHidden = true
+                } else if let peer = self.overlayIcon(at: point) {
+                    self.openBotChat?(peer)
+                    self.closeOverlay()
+                }
+                return
+            }
+            if let peer = self.dockPeer(at: point) ?? self.appPeer(at: point) {
+                if self.editingLayout {
+                    self.beginDrag(key: BotsFolderStoreCatalog.peerKey(peer.id), fromDock: self.dockPeer(at: point) != nil, at: point)
+                } else {
+                    self.openBotChat?(peer)
+                }
+                return
+            }
+            if self.editingLayout, self.pressStartedEditing, let groupId = self.groupId(at: point) {
+                self.showShapeSheet(groupId)
+            }
+        case .changed:
+            if self.dragKey != nil {
+                self.moveDrag(to: point)
+            }
+        case .ended, .cancelled, .failed:
+            if self.dragKey != nil {
+                self.finishDrag(at: point)
+            }
+        default:
+            break
+        }
+    }
+
+    @objc private func handleEditHold(_ gesture: UILongPressGestureRecognizer) {
+        let point = gesture.location(in: self.view)
+        switch gesture.state {
+        case .began:
+            if self.editingLayout || self.overlay != nil || self.shapeSheet != nil || !self.searchQuery.isEmpty {
+                return
+            }
+            if self.appPeer(at: point) != nil || self.groupId(at: point) != nil || self.dockPeer(at: point) != nil {
+                return
+            }
+            self.armEditHold(at: point)
+        case .changed:
+            if self.editHoldTimer != nil {
+                let dx = point.x - self.editHoldPoint.x
+                let dy = point.y - self.editHoldPoint.y
+                if dx * dx + dy * dy > 24 * 24 {
+                    self.cancelEditHold()
+                }
+            }
+        case .ended, .cancelled, .failed:
+            self.cancelEditHold()
+        default:
+            break
+        }
+    }
+
+    private func armEditHold(at point: CGPoint) {
+        self.editHoldPoint = point
+        self.editHoldTimer?.invalidate()
+        self.editHoldTimer = Foundation.Timer.scheduledTimer(withTimeInterval: Self.editHold, repeats: false) { [weak self] _ in
+            self?.setEditing(true)
+        }
+    }
+
+    private func cancelEditHold() {
+        self.editHoldTimer?.invalidate()
+        self.editHoldTimer = nil
+    }
+
+    private func beginDrag(key: String, fromDock: Bool, at point: CGPoint) {
+        guard let item = self.item(for: key) else { return }
+        self.setEditing(true)
+        self.dragKey = key
+        _ = fromDock
+        self.scrollView.isScrollEnabled = false
+        let ghost = BotsFolderIconView()
+        ghost.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: item.unread, editing: true, showTitle: true)
+        ghost.frame = CGRect(x: 0, y: 0, width: 72, height: 92)
+        ghost.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
+        self.view.addSubview(ghost)
+        self.dragGhost = ghost
+        self.moveDrag(to: point)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func moveDrag(to point: CGPoint) {
+        self.dragGhost?.center = CGPoint(x: point.x, y: point.y - 8)
+        let next = self.dockContains(point) ? self.dockIndex(at: point.x) : -1
+        if next != self.dockInsertIndex {
+            self.dockInsertIndex = next
+            self.layoutDock()
+        }
+    }
+
+    private func finishDrag(at point: CGPoint) {
+        let key = self.dragKey
+        self.dragKey = nil
+        self.dragGhost?.removeFromSuperview()
+        self.dragGhost = nil
+        self.scrollView.isScrollEnabled = true
+        self.closeOverlay()
+        guard let key, let item = self.item(for: key) else {
+            self.dockInsertIndex = -1
+            self.layoutDock()
+            return
+        }
+        self.drop(item: item, at: point)
+        self.dockInsertIndex = -1
+        self.layoutDock()
+    }
+
+    private func drop(item: Item, at point: CGPoint) {
+        if self.dockContains(point) {
+            self.pinToDock(item.key)
+            return
+        }
+        if self.isDocked(item.key) {
+            self.removeFromDock(item.key)
+        }
+        if let groupId = self.groupId(at: point) {
+            self.state.overrides[item.key] = groupId
+            var order = self.members(of: groupId).map(\.key).filter { $0 != item.key }
+            order.append(item.key)
+            BotsFolderStoreCatalog.setOrder(groupId, ids: order, state: &self.state)
+            self.settleGroupId = groupId
             self.persist()
             return
         }
-        self.openGroup(group, from: collectionView.cellForItem(at: indexPath))
+        if let slot = self.homeSlot(at: point) {
+            self.placeHomeApp(item, slot: slot)
+            return
+        }
+        if BotsFolderStoreCatalog.groupId(for: item.peer, state: self.state) == BotsFolderStoreCatalog.home {
+            self.persist()
+            return
+        }
+        self.placeHomeApp(item, slot: -1)
     }
 
-    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let width = collectionView.bounds.width
-        let available = max(1, width - Self.inset * 2 - Self.spacing * (Self.columns - 1))
-        let side = floor(available / Self.columns)
-        let group = self.visibleGroups()[indexPath.item]
-        let shape = BotsFolderStoreCatalog.shape(for: group.id, state: self.state)
-        if shape == "xxl" {
-            return CGSize(width: side * 4 + Self.spacing * 3, height: side * 2 + 42)
+    private func placeHomeApp(_ item: Item, slot: Int) {
+        self.state.overrides[item.key] = BotsFolderStoreCatalog.home
+        var slots = self.homeSlots(movingKey: item.key)
+        let from = slots.firstIndex(of: item.key)
+        if let from { slots[from] = "" }
+        var target = slot
+        if target < 0 { target = slots.count }
+        while slots.count <= target { slots.append("") }
+        let displaced = slots[target]
+        slots[target] = item.key
+        if !displaced.isEmpty && displaced != item.key {
+            if let from {
+                slots[from] = displaced
+            } else if let free = slots.firstIndex(of: "") {
+                slots[free] = displaced
+            } else {
+                slots.append(displaced)
+            }
         }
-        if shape == "large" {
-            return CGSize(width: side * 2 + Self.spacing, height: side * 2 + 36)
-        }
-        return CGSize(width: side, height: side + 28)
+        while slots.last == "" { slots.removeLast() }
+        BotsFolderStoreCatalog.setOrder(BotsFolderStoreCatalog.home, ids: slots, state: &self.state)
+        self.settleKey = item.key
+        self.persist()
     }
 
-    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, insetForSectionAt section: Int) -> UIEdgeInsets {
-        UIEdgeInsets(top: 8, left: Self.inset, bottom: 8, right: Self.inset)
+    private func pinToDock(_ key: String) {
+        var dock = self.state.dock ?? []
+        let moving = dock.contains(key)
+        if !moving && dock.count >= Self.dockLimit {
+            self.persist()
+            return
+        }
+        dock.removeAll { $0 == key }
+        var index = self.dockInsertIndex < 0 ? dock.count : self.dockInsertIndex
+        index = max(0, min(index, dock.count))
+        dock.insert(key, at: index)
+        self.state.dock = dock
+        if self.state.overrides[key] == BotsFolderStoreCatalog.home {
+            // Docked apps leave the home grid; the saved slot can stay empty.
+        }
+        self.persist()
+    }
+
+    private func removeFromDock(_ key: String) {
+        guard var dock = self.state.dock else { return }
+        dock.removeAll { $0 == key }
+        self.state.dock = dock
+    }
+
+    private func homeSlot(at point: CGPoint) -> Int? {
+        guard let cell = self.homeCell(at: point) else { return nil }
+        switch cell.kind {
+        case .spacer:
+            return self.looseIndex(of: cell)
+        case let .app(key):
+            if self.item(for: key).map({ BotsFolderStoreCatalog.groupId(for: $0.peer, state: self.state) }) == BotsFolderStoreCatalog.home {
+                return self.looseIndex(of: cell)
+            }
+            return nil
+        case .hold, .group:
+            return nil
+        }
+    }
+
+    private func looseIndex(of cell: Cell) -> Int {
+        var index = 0
+        for candidate in self.cells {
+            if candidate.row == cell.row && candidate.column == cell.column && candidate.span == cell.span {
+                break
+            }
+            if self.isHomeLoose(candidate) { index += 1 }
+        }
+        return index
+    }
+
+    private func isHomeLoose(_ cell: Cell) -> Bool {
+        switch cell.kind {
+        case .spacer:
+            return true
+        case let .app(key):
+            guard let item = self.item(for: key) else { return false }
+            return BotsFolderStoreCatalog.groupId(for: item.peer, state: self.state) == BotsFolderStoreCatalog.home
+        case .group, .hold:
+            return false
+        }
+    }
+
+    private func homeCell(at point: CGPoint) -> Cell? {
+        let local = self.scrollView.convert(point, from: self.view)
+        var best: Cell?
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        for cell in self.cells {
+            if local.x < cell.frame.minX || local.x > cell.frame.maxX { continue }
+            var rowTop = cell.frame.minY
+            var rowBottom = cell.frame.maxY
+            for other in self.cells where abs(other.frame.minY - cell.frame.minY) <= 2 {
+                rowTop = min(rowTop, other.frame.minY)
+                rowBottom = max(rowBottom, other.frame.maxY)
+            }
+            if local.y < rowTop || local.y > rowBottom { continue }
+            let dx = local.x - cell.frame.midX
+            let dy = local.y - (rowTop + rowBottom) / 2
+            let distance = dx * dx + dy * dy
+            if distance < bestDistance {
+                bestDistance = distance
+                best = cell
+            }
+        }
+        return best
+    }
+
+    private func cell(at point: CGPoint, hitsIcon: Bool) -> Cell? {
+        let local = self.contentView.convert(point, from: self.view)
+        for cell in self.cells.reversed() {
+            let hit = hitsIcon ? cell.iconFrame : cell.frame
+            if hit.contains(local) {
+                if case .hold = cell.kind {
+                    return self.cells.first { candidate in
+                        if case let .group(groupId) = candidate.kind, case let .hold(holdId) = cell.kind {
+                            return groupId == holdId
+                        }
+                        return false
+                    }
+                }
+                return cell
+            }
+        }
+        return nil
+    }
+
+    private func appPeer(at point: CGPoint) -> EnginePeer? {
+        guard let cell = self.cell(at: point, hitsIcon: true), case let .app(key) = cell.kind else { return nil }
+        return self.item(for: key)?.peer
+    }
+
+    private func groupId(at point: CGPoint) -> String? {
+        guard let cell = self.cell(at: point, hitsIcon: true), case let .group(groupId) = cell.kind else { return nil }
+        return groupId
+    }
+
+    private func dockPeer(at point: CGPoint) -> EnginePeer? {
+        guard !self.dock.isHidden, self.dock.frame.contains(point) else { return nil }
+        let local = self.dock.convert(point, from: self.view)
+        for icon in self.dockIcons where !icon.isHidden && icon.frame.contains(local) {
+            return icon.peer
+        }
+        return nil
+    }
+
+    private func dockContains(_ point: CGPoint) -> Bool {
+        return !self.dock.isHidden && point.y >= self.dock.frame.minY - 36 && point.y <= self.view.bounds.height
+    }
+
+    private func dockIndex(at x: CGFloat) -> Int {
+        let keys = self.dockKeys()
+        let columns = keys.count >= 4 ? min(Self.dockLimit, keys.count + (keys.count < Self.dockLimit ? 1 : 0)) : 4
+        let inner = max(1, self.dock.bounds.width - 16)
+        let cell = max(1, inner / CGFloat(max(1, columns)))
+        let gap = max(0, (inner - cell * CGFloat(columns)) / 2)
+        let local = x - self.dock.frame.minX - 8 - gap
+        var index = Int(floor(local / cell))
+        if index < 0 { index = 0 }
+        if index > keys.count { index = keys.count }
+        return index
+    }
+
+    private func handleMinus(at point: CGPoint) -> Bool {
+        if self.overlay != nil {
+            for icon in self.overlayIcons where icon.minusContains(point, in: self.view) {
+                if let peer = icon.peer {
+                    self.confirmDeleteApp(peer)
+                    return true
+                }
+            }
+            return false
+        }
+        for icon in self.dockIcons where !icon.isHidden && icon.minusContains(point, in: self.view) {
+            if let peer = icon.peer {
+                self.confirmDeleteApp(peer)
+                return true
+            }
+        }
+        let local = self.contentView.convert(point, from: self.view)
+        for (index, cell) in self.cells.enumerated() {
+            guard index < self.cellViews.count else { continue }
+            let view = self.cellViews[index]
+            if let icon = view as? BotsFolderIconView, icon.minusContains(local, in: self.contentView), case let .app(key) = cell.kind, let item = self.item(for: key) {
+                self.confirmDeleteApp(item.peer)
+                return true
+            }
+            if let plate = view as? BotsFolderPlateView, plate.minusContains(local, in: self.contentView), case let .group(groupId) = cell.kind {
+                self.confirmDeleteGroup(groupId)
+                return true
+            }
+        }
+        return false
+    }
+
+    private func confirmDeleteApp(_ peer: EnginePeer) {
+        let alert = UIAlertController(title: "Удалить и заблокировать", message: peer.compactDisplayTitle, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Удалить и заблокировать", style: .destructive, handler: { [weak self] _ in
+            guard let self else { return }
+            let key = BotsFolderStoreCatalog.peerKey(peer.id)
+            BotsFolderStoreCatalog.hideApp(key, state: &self.state)
+            self.items.removeAll { $0.key == key }
+            let block = self.context.engine.privacy.requestUpdatePeerIsBlocked(peerId: peer.id, isBlocked: true)
+            let remove = self.context.engine.peers.removePeerChat(peerId: peer.id, reportChatSpam: false)
+            let _ = (block |> then(remove) |> deliverOnMainQueue).start()
+            self.persist()
+            if let groupId = self.overlayGroupId {
+                self.openGroup(groupId)
+            }
+        }))
+        self.present(alert)
+    }
+
+    private func confirmDeleteGroup(_ groupId: String) {
+        let alert = UIAlertController(title: "Удалить папку", message: BotsFolderStoreCatalog.title(for: groupId, state: self.state), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Удалить папку", style: .destructive, handler: { [weak self] _ in
+            guard let self else { return }
+            for item in self.members(of: groupId) {
+                self.state.overrides[item.key] = BotsFolderStoreCatalog.home
+            }
+            BotsFolderStoreCatalog.dissolveGroup(groupId, state: &self.state)
+            self.closeOverlay()
+            self.persist()
+        }))
+        self.present(alert)
+    }
+
+    private func present(_ alert: UIAlertController) {
+        var responder: UIResponder? = self.view
+        while let current = responder {
+            if let controller = current as? UIViewController {
+                controller.present(alert, animated: true)
+                return
+            }
+            responder = current.next
+        }
+    }
+
+    private func openGroup(_ groupId: String) {
+        self.closeOverlay()
+        let members = self.members(of: groupId)
+        let overlay = UIView(frame: self.view.bounds)
+        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.28)
+        let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+        panel.clipsToBounds = true
+        panel.layer.cornerRadius = 28
+        let title = UILabel()
+        title.text = BotsFolderStoreCatalog.title(for: groupId, state: self.state)
+        title.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        title.textAlignment = .center
+        title.textColor = self.presentationData.theme.list.itemPrimaryTextColor
+        let scroll = UIScrollView()
+        panel.contentView.addSubview(title)
+        panel.contentView.addSubview(scroll)
+        overlay.addSubview(panel)
+        self.view.addSubview(overlay)
+        self.overlay = overlay
+        self.overlayGroupId = groupId
+        self.overlayIcons = members.map { item in
+            let icon = BotsFolderIconView()
+            icon.isUserInteractionEnabled = false
+            icon.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: item.unread, editing: self.editingLayout, showTitle: true)
+            scroll.addSubview(icon)
+            return icon
+        }
+        let width = min(self.view.bounds.width - 32, 360)
+        let rows = max(1, Int(ceil(Double(members.count) / 4.0)))
+        let scrollHeight = min(CGFloat(rows) * 96 + 8, 360)
+        panel.frame = CGRect(x: floor((self.view.bounds.width - width) / 2), y: floor((self.view.bounds.height - scrollHeight - 64) / 2), width: width, height: scrollHeight + 56)
+        title.frame = CGRect(x: 12, y: 12, width: width - 24, height: 24)
+        scroll.frame = CGRect(x: 8, y: 44, width: width - 16, height: scrollHeight)
+        let iconWidth = floor(scroll.bounds.width / 4)
+        for (index, icon) in self.overlayIcons.enumerated() {
+            icon.frame = CGRect(x: CGFloat(index % 4) * iconWidth, y: CGFloat(index / 4) * 96, width: iconWidth, height: 90)
+        }
+        scroll.contentSize = CGSize(width: scroll.bounds.width, height: CGFloat(rows) * 96)
+        if BotsFolderStoreCatalog.iphoneFoldersEnabled(), let source = self.groupSource(groupId) {
+            panel.transform = CGAffineTransform(scaleX: 0.18, y: 0.18)
+            panel.center = CGPoint(x: source.midX, y: source.midY)
+        } else {
+            panel.alpha = 0
+        }
+        overlay.alpha = 0
+        UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0.4, options: []) {
+            overlay.alpha = 1
+            panel.alpha = 1
+            panel.transform = .identity
+            panel.frame = CGRect(x: floor((self.view.bounds.width - width) / 2), y: floor((self.view.bounds.height - scrollHeight - 64) / 2), width: width, height: scrollHeight + 56)
+        }
+    }
+
+    private func groupSource(_ groupId: String) -> CGRect? {
+        guard let cell = self.cells.first(where: {
+            if case let .group(id) = $0.kind { return id == groupId }
+            return false
+        }) else { return nil }
+        return self.contentView.convert(cell.iconFrame, to: self.view)
+    }
+
+    private func closeOverlay() {
+        self.overlay?.removeFromSuperview()
+        self.overlay = nil
+        self.overlayGroupId = nil
+        self.overlayIcons.removeAll()
+    }
+
+    private func overlayIcon(at point: CGPoint) -> EnginePeer? {
+        for icon in self.overlayIcons {
+            let frame = icon.convert(icon.bounds, to: self.view)
+            let iconRect = CGRect(x: frame.midX - 28, y: frame.minY, width: 56, height: 56)
+            if iconRect.contains(point) {
+                return icon.peer
+            }
+        }
+        return nil
+    }
+
+    private func showShapeSheet(_ groupId: String) {
+        self.closeOverlay()
+        self.shapeSheet?.removeFromSuperview()
+        let sheet = BotsFolderShapeSheet(frame: self.view.bounds)
+        let members = self.members(of: groupId)
+        sheet.present(
+            context: self.context,
+            presentationData: self.presentationData,
+            title: BotsFolderStoreCatalog.title(for: groupId, state: self.state),
+            preview: members.map(\.peer),
+            shape: BotsFolderStoreCatalog.shape(for: groupId, state: self.state),
+            form: BotsFolderStoreCatalog.form(for: groupId, state: self.state),
+            canDelete: BotsFolderStoreCatalog.isCustomGroup(groupId, state: self.state) && members.isEmpty,
+            onCancel: { [weak self] in
+                self?.shapeSheet?.removeFromSuperview()
+                self?.shapeSheet = nil
+            },
+            onDone: { [weak self] title, shape, form in
+                guard let self else { return }
+                self.state.shapes[groupId] = shape
+                self.state.forms[groupId] = form
+                BotsFolderStoreCatalog.setTitle(groupId, title: title, state: &self.state)
+                self.shapeSheet?.removeFromSuperview()
+                self.shapeSheet = nil
+                self.persist()
+            },
+            onDelete: { [weak self] in
+                guard let self else { return }
+                BotsFolderStoreCatalog.removeCustomGroup(groupId, state: &self.state)
+                self.shapeSheet?.removeFromSuperview()
+                self.shapeSheet = nil
+                self.persist()
+            }
+        )
+        self.view.addSubview(sheet)
+        self.shapeSheet = sheet
+    }
+
+    @objc private func searchChanged() {
+        self.searchQuery = self.searchField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.runStoreSearch()
+        self.rebuild()
+    }
+
+    private func runStoreSearch() {
+        self.searchDisposable?.dispose()
+        self.storeResults = []
+        if self.searchQuery.isEmpty {
+            return
+        }
+        let query = self.searchQuery
+        self.searchDisposable = (self.context.engine.contacts.searchRemotePeers(query: query)
+        |> deliverOnMainQueue).startStrict(next: { [weak self] mine, global in
+            guard let self, self.searchQuery == query else { return }
+            var seen = Set<EnginePeer.Id>()
+            var found: [EnginePeer] = []
+            for result in mine + global {
+                let peer = result.peer
+                guard case let .user(user) = peer, user.botInfo != nil, seen.insert(peer.id).inserted else { continue }
+                if self.visibleItems().contains(where: { $0.peer.id == peer.id }) { continue }
+                found.append(peer)
+            }
+            self.storeResults = found
+            self.rebuild()
+        })
+    }
+
+    public func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        textField.resignFirstResponder()
+        return true
+    }
+
+    private func renderSearch() {
+        self.cellViews.forEach { $0.removeFromSuperview() }
+        self.cellViews.removeAll()
+        self.searchRows.forEach { $0.removeFromSuperview() }
+        self.searchRows.removeAll()
+        let needle = self.searchQuery.lowercased()
+        let mine = self.visibleItems().filter { $0.peer.compactDisplayTitle.lowercased().contains(needle) }
+        var y: CGFloat = 8
+        y = self.addSearchSection(title: "Мои приложения", peers: mine.map(\.peer), y: y)
+        y = self.addSearchSection(title: "В магазине", peers: self.storeResults, y: y)
+        self.contentView.frame = CGRect(x: 0, y: 0, width: self.scrollView.bounds.width, height: y + 12)
+        self.scrollView.contentSize = self.contentView.bounds.size
+    }
+
+    private func addSearchSection(title: String, peers: [EnginePeer], y: CGFloat) -> CGFloat {
+        var cursor = y
+        if peers.isEmpty { return cursor }
+        let header = UILabel(frame: CGRect(x: 16, y: cursor, width: self.scrollView.bounds.width - 32, height: 24))
+        header.text = title
+        header.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        header.textColor = self.presentationData.theme.list.itemSecondaryTextColor
+        self.contentView.addSubview(header)
+        self.searchRows.append(header)
+        cursor += 28
+        for peer in peers {
+            let row = BotsFolderSearchRow(frame: CGRect(x: 12, y: cursor, width: self.scrollView.bounds.width - 24, height: 52))
+            row.configure(context: self.context, presentationData: self.presentationData, peer: peer)
+            row.isUserInteractionEnabled = false
+            self.contentView.addSubview(row)
+            self.searchRows.append(row)
+            cursor += 56
+        }
+        return cursor + 8
+    }
+
+    private func searchPeer(at point: CGPoint) -> EnginePeer? {
+        let local = self.contentView.convert(point, from: self.view)
+        for row in self.searchRows {
+            if let row = row as? BotsFolderSearchRow, row.frame.contains(local) {
+                return row.peer
+            }
+        }
+        return nil
+    }
+
+    private func reloadWallpaper() {
+        let active = BotsFolderStoreHelper.isWallpaperActive()
+        self.wallpaperView.image = active ? BotsFolderStoreHelper.wallpaperImage() : nil
+        self.wallpaperView.isHidden = !active
+        self.blurView.isHidden = !active || !BotsFolderStoreHelper.isWallpaperBlur()
+        let tone = BotsFolderStoreHelper.wallpaperTone()
+        if tone > 0.01 {
+            self.toneView.backgroundColor = UIColor.white.withAlphaComponent(tone * 0.47)
+        } else if tone < -0.01 {
+            self.toneView.backgroundColor = UIColor.black.withAlphaComponent(-tone * 0.43)
+        } else {
+            self.toneView.backgroundColor = .clear
+        }
+        self.toneView.isHidden = !active
+        if active && BotsFolderStoreHelper.isWallpaperMotion() {
+            if self.wallpaperMotionLink == nil {
+                let link = CADisplayLink(target: self, selector: #selector(self.tickWallpaperMotion))
+                link.add(to: .main, forMode: .common)
+                self.wallpaperMotionLink = link
+            }
+        } else {
+            self.wallpaperMotionLink?.invalidate()
+            self.wallpaperMotionLink = nil
+            self.wallpaperView.transform = .identity
+        }
+    }
+
+    @objc private func tickWallpaperMotion() {
+        let t = CGFloat(CACurrentMediaTime().truncatingRemainder(dividingBy: 18) / 18) * .pi * 2
+        self.wallpaperView.transform = CGAffineTransform(translationX: sin(t) * 6, y: cos(t) * 4).scaledBy(x: 1.03, y: 1.03)
     }
 
     private func updateEmptyText() {
@@ -291,219 +1311,407 @@ public final class BotsFolderStoreNode: ASDisplayNode, UICollectionViewDataSourc
     }
 }
 
-private final class BotsFolderGroupOverlay: UIView {
-    private let dim = UIView()
-    private let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
-    private let titleLabel = UILabel()
-    private let grid = UIScrollView()
-    private var icons: [BotsFolderIconView] = []
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        self.dim.backgroundColor = UIColor.black.withAlphaComponent(0.28)
-        self.dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dismissOverlay)))
-        self.addSubview(self.dim)
-        self.panel.clipsToBounds = true
-        self.panel.layer.cornerRadius = 32
-        self.panel.layer.cornerCurve = .continuous
-        self.grid.alwaysBounceVertical = true
-        self.grid.showsVerticalScrollIndicator = true
-        self.addSubview(self.panel)
-        self.titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        self.titleLabel.textAlignment = .center
-        self.panel.contentView.addSubview(self.titleLabel)
-        self.panel.contentView.addSubview(self.grid)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    func present(title: String, items: [(EnginePeer, Int)], context: AccountContext, presentationData: PresentationData, source: CGRect, zoom: Bool, onOpenApp: @escaping (EnginePeer) -> Void, onOpenChat: @escaping (EnginePeer) -> Void, onClose: @escaping () -> Void) {
-        self.titleLabel.text = title
-        self.titleLabel.textColor = presentationData.theme.list.itemPrimaryTextColor
-        self.icons.forEach { $0.removeFromSuperview() }
-        self.icons = items.map { item in
-            let icon = BotsFolderIconView()
-            icon.onTap = { onOpenApp($0); onClose() }
-            icon.onLongPress = { onOpenChat($0); onClose() }
-            self.grid.addSubview(icon)
-            return icon
-        }
-        self.layoutPanel(source: source, animated: false)
-        for (index, item) in items.enumerated() where index < self.icons.count {
-            self.icons[index].configure(context: context, presentationData: presentationData, peer: item.0, unread: item.1, editing: false, showTitle: true)
-        }
-        self.dim.alpha = 0
-        if zoom {
-            self.panel.transform = CGAffineTransform(scaleX: 0.18, y: 0.18)
-            self.panel.center = CGPoint(x: source.midX, y: source.midY)
-        } else {
-            self.panel.alpha = 0
-        }
-        UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.4, options: [.curveEaseOut]) {
-            self.dim.alpha = 1
-            self.panel.alpha = 1
-            self.panel.transform = .identity
-            self.layoutPanel(source: source, animated: false)
-        }
-    }
-
-    @objc func dismissOverlay() {
-        UIView.animate(withDuration: 0.22, animations: {
-            self.dim.alpha = 0
-            self.panel.alpha = 0
-            self.panel.transform = CGAffineTransform(scaleX: 0.86, y: 0.86)
-        }, completion: { _ in
-            self.removeFromSuperview()
-        })
-    }
-
-    private func layoutPanel(source: CGRect, animated: Bool) {
-        _ = source
-        _ = animated
-        self.dim.frame = self.bounds
-        let width = min(self.bounds.width - 28, 340)
-        let rows = max(1, Int(ceil(Double(self.icons.count) / 4.0)))
-        let visibleRows = min(rows, 3)
-        let height = min(self.bounds.height - 80, CGFloat(72 + visibleRows * 86))
-        self.panel.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        self.panel.center = CGPoint(x: self.bounds.midX, y: self.bounds.midY - 20)
-        self.titleLabel.frame = CGRect(x: 16, y: 14, width: width - 32, height: 24)
-        self.grid.frame = CGRect(x: 12, y: 48, width: width - 24, height: height - 60)
-        let iconW = floor((self.grid.bounds.width - 18) / 4)
-        for (index, icon) in self.icons.enumerated() {
-            let column = index % 4
-            let row = index / 4
-            icon.frame = CGRect(x: CGFloat(column) * (iconW + 6), y: CGFloat(row) * 82, width: iconW, height: 76)
-        }
-        self.grid.contentSize = CGSize(width: self.grid.bounds.width, height: CGFloat(rows) * 82)
-    }
-}
-
-private final class BotsFolderGroupCell: UICollectionViewCell {
-    static let reuseId = "BotsFolderGroupCell"
+private final class BotsFolderPlateView: UIView {
     private let plate = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
-    private var icons: [BotsFolderIconView] = []
+    private var icons: [UIView] = []
     private let titleLabel = UILabel()
     private let badge = UILabel()
+    private let minus = UIView()
+    private var configuredContext: AccountContext?
+    private var configuredPresentation: PresentationData?
+    private var preview: [EnginePeer] = []
+    private var shape = "compact"
+    private var form = "square"
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        self.clipsToBounds = false
         self.plate.clipsToBounds = true
         self.plate.layer.cornerRadius = 18
-        self.contentView.addSubview(self.plate)
-        for _ in 0 ..< 9 {
-            let icon = BotsFolderIconView()
-            icon.isUserInteractionEnabled = false
-            self.plate.contentView.addSubview(icon)
-            self.icons.append(icon)
-        }
+        self.plate.layer.cornerCurve = .continuous
+        self.addSubview(self.plate)
         self.titleLabel.font = UIFont.systemFont(ofSize: 11)
         self.titleLabel.textAlignment = .center
-        self.titleLabel.numberOfLines = 2
-        self.contentView.addSubview(self.titleLabel)
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.addSubview(self.titleLabel)
         self.badge.font = UIFont.systemFont(ofSize: 11, weight: .bold)
         self.badge.textAlignment = .center
         self.badge.textColor = .white
         self.badge.backgroundColor = UIColor.systemBlue
         self.badge.clipsToBounds = true
-        self.contentView.addSubview(self.badge)
+        self.addSubview(self.badge)
+        self.minus.backgroundColor = UIColor(white: 0.95, alpha: 0.92)
+        self.minus.layer.cornerRadius = 8
+        self.minus.isHidden = true
+        let bar = UIView(frame: CGRect(x: 4, y: 7.2, width: 8, height: 1.6))
+        bar.backgroundColor = UIColor(white: 0.36, alpha: 1)
+        self.minus.addSubview(bar)
+        self.addSubview(self.minus)
     }
+
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(context: AccountContext, presentationData: PresentationData, title: String, preview: [EnginePeer], unread: Int, large: Bool, editing: Bool, singleApp: Bool = false) {
+    func configure(context: AccountContext, presentationData: PresentationData, title: String, preview: [EnginePeer], unread: Int, shape: String, form: String, editing: Bool) {
+        self.configuredContext = context
+        self.configuredPresentation = presentationData
+        self.preview = preview
+        self.shape = shape
+        self.form = form
         self.titleLabel.text = title
         self.titleLabel.textColor = presentationData.theme.list.itemPrimaryTextColor
-        let plateSide = singleApp ? min(self.bounds.width - 8, 60) : (large ? min(self.bounds.width - 8, 148) : min(self.bounds.width - 6, 68))
-        self.plate.frame = CGRect(x: floor((self.bounds.width - (large && !singleApp ? self.bounds.width - 8 : plateSide)) / 2), y: 0, width: large && !singleApp ? self.bounds.width - 8 : plateSide, height: large && !singleApp ? 68 : plateSide)
-        self.plate.layer.cornerRadius = singleApp ? 14 : 16
-        let columns = singleApp ? 1 : (large ? 6 : 3)
-        let inset: CGFloat = singleApp ? 0 : 5
-        let mini = singleApp ? self.plate.bounds.width : floor((self.plate.bounds.width - inset * 2) / CGFloat(columns))
-        for index in 0 ..< self.icons.count {
-            let icon = self.icons[index]
-            if index < preview.count && index < (singleApp ? 1 : (large ? 6 : 9)) && mini > 8 {
-                icon.isHidden = false
-                if singleApp {
-                    icon.frame = self.plate.bounds
-                } else {
-                    let column = index % columns
-                    let row = index / columns
-                    icon.frame = CGRect(x: inset + CGFloat(column) * mini, y: inset + CGFloat(row) * mini, width: mini - 2, height: mini - 2)
-                }
-                icon.configure(context: context, presentationData: presentationData, peer: preview[index], unread: 0, editing: false, showTitle: false)
-            } else {
-                icon.isHidden = true
-            }
-        }
-        self.titleLabel.frame = CGRect(x: 0, y: self.plate.frame.maxY + 4, width: self.bounds.width, height: 28)
         self.badge.isHidden = unread <= 0
         self.badge.text = unread > 99 ? "99+" : "\(unread)"
-        self.badge.frame = CGRect(x: self.plate.frame.maxX - 16, y: -2, width: max(18, self.badge.intrinsicContentSize.width + 8), height: 18)
-        self.badge.layer.cornerRadius = 9
-        self.contentView.layer.removeAnimation(forKey: "jiggle")
-        if editing {
-            let animation = CAKeyframeAnimation(keyPath: "transform.rotation")
-            animation.values = [-0.03, 0.03, -0.03]
-            animation.duration = 0.18
-            animation.repeatCount = .infinity
-            self.contentView.layer.add(animation, forKey: "jiggle")
+        self.minus.isHidden = !editing
+        self.setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let context = self.configuredContext, let presentationData = self.configuredPresentation else { return }
+        let plateRect: CGRect
+        if self.form == "stack" {
+            let width = min(self.bounds.width - 16, 64)
+            let height = max(108, self.bounds.height - 28)
+            plateRect = CGRect(x: floor((self.bounds.width - width) / 2), y: 4, width: width, height: height)
+        } else {
+            let side: CGFloat
+            if self.shape == "xxl" {
+                side = min(self.bounds.width - 24, 168)
+            } else if self.shape == "large" {
+                side = min(self.bounds.width - 16, 156)
+            } else {
+                side = 64
+            }
+            plateRect = CGRect(x: floor((self.bounds.width - side) / 2), y: 4, width: side, height: side)
         }
+        self.plate.frame = plateRect
+        self.plate.layer.cornerRadius = self.shape == "compact" && self.form != "stack" ? 16 : 22
+        self.icons.forEach { $0.removeFromSuperview() }
+        self.icons.removeAll()
+        let limit = self.form == "stack" ? 4 : (self.shape == "large" ? 7 : 9)
+        let shown = Array(self.preview.prefix(limit))
+        if self.form == "stack" {
+            let count = max(1, shown.count)
+            let pad: CGFloat = 8
+            let gap: CGFloat = 5
+            let section = (plateRect.height - pad * 2 - gap * CGFloat(count - 1)) / CGFloat(count)
+            let icon = max(14, min(plateRect.width - pad * 2, section))
+            for (index, peer) in shown.enumerated() {
+                let view = self.avatar(peer: peer, context: context, presentationData: presentationData, side: icon)
+                view.frame = CGRect(x: plateRect.minX + (plateRect.width - icon) / 2, y: plateRect.minY + pad + CGFloat(index) * (section + gap) + (section - icon) / 2, width: icon, height: icon)
+                self.addSubview(view)
+                self.icons.append(view)
+            }
+        } else if self.shape == "large" {
+            let gap = max(6, plateRect.width / 16)
+            let big = (plateRect.width - gap * 3) / 2
+            let spots = [(0, 0), (1, 0), (0, 1)]
+            for index in 0 ..< min(3, shown.count) {
+                let view = self.avatar(peer: shown[index], context: context, presentationData: presentationData, side: big)
+                view.frame = CGRect(x: plateRect.minX + gap + CGFloat(spots[index].0) * (big + gap), y: plateRect.minY + gap + CGFloat(spots[index].1) * (big + gap), width: big, height: big)
+                self.addSubview(view)
+                self.icons.append(view)
+            }
+            let miniGap = max(3, big / 12)
+            let mini = max(12, (big - miniGap) / 2)
+            for index in 0 ..< min(4, max(0, shown.count - 3)) {
+                let view = self.avatar(peer: shown[index + 3], context: context, presentationData: presentationData, side: mini)
+                let column = index % 2
+                let row = index / 2
+                view.frame = CGRect(x: plateRect.minX + gap + big + gap + CGFloat(column) * (mini + miniGap), y: plateRect.minY + gap + big + gap + CGFloat(row) * (mini + miniGap), width: mini, height: mini)
+                self.addSubview(view)
+                self.icons.append(view)
+            }
+        } else {
+            let pad = max(7, plateRect.width * 0.12)
+            let gap = max(3, plateRect.width * 0.06)
+            let mini = max(12, (plateRect.width - pad * 2 - gap * 2) / 3)
+            for (index, peer) in shown.enumerated() {
+                let view = self.avatar(peer: peer, context: context, presentationData: presentationData, side: mini)
+                let column = index % 3
+                let row = index / 3
+                view.frame = CGRect(x: plateRect.minX + pad + CGFloat(column) * (mini + gap), y: plateRect.minY + pad + CGFloat(row) * (mini + gap), width: mini, height: mini)
+                self.addSubview(view)
+                self.icons.append(view)
+            }
+        }
+        self.titleLabel.frame = CGRect(x: 4, y: plateRect.maxY + 4, width: self.bounds.width - 8, height: 16)
+        let badgeWidth = max(18, self.badge.intrinsicContentSize.width + 8)
+        self.badge.frame = CGRect(x: plateRect.maxX - badgeWidth + 2, y: plateRect.minY - 2, width: badgeWidth, height: 18)
+        self.badge.layer.cornerRadius = 9
+        self.minus.frame = CGRect(x: plateRect.minX - 4, y: plateRect.minY - 4, width: 16, height: 16)
+        self.bringSubviewToFront(self.minus)
+        self.bringSubviewToFront(self.badge)
+    }
+
+    func minusContains(_ point: CGPoint, in view: UIView) -> Bool {
+        guard !self.minus.isHidden else { return false }
+        let frame = self.minus.convert(self.minus.bounds, to: view).insetBy(dx: -8, dy: -8)
+        return frame.contains(point)
+    }
+
+    private func avatar(peer: EnginePeer, context: AccountContext, presentationData: PresentationData, side: CGFloat) -> UIView {
+        let node = AvatarNode(font: avatarPlaceholderFont(size: 12))
+        node.frame = CGRect(x: 0, y: 0, width: side, height: side)
+        node.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: max(side, 1), height: max(side, 1)))
+        return node.view
     }
 }
 
 private final class BotsFolderIconView: UIView {
-    var onTap: ((EnginePeer) -> Void)?
-    var onLongPress: ((EnginePeer) -> Void)?
-    private var peer: EnginePeer?
+    private(set) var peer: EnginePeer?
+    private let avatar = AvatarNode(font: avatarPlaceholderFont(size: 20))
+    private let title = UILabel()
+    private let badge = UILabel()
+    private let minus = UIView()
     private var configuredContext: AccountContext?
     private var configuredPresentation: PresentationData?
-    private var configuredUnread = 0
-    private var configuredShowTitle = false
-    private let avatar = AvatarNode(font: avatarPlaceholderFont(size: 20))
+    private var showTitle = true
+    private var unread = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.clipsToBounds = false
+        self.addSubview(self.avatar.view)
+        self.title.font = UIFont.systemFont(ofSize: 11)
+        self.title.textAlignment = .center
+        self.title.lineBreakMode = .byTruncatingTail
+        self.addSubview(self.title)
+        self.badge.font = UIFont.systemFont(ofSize: 11, weight: .bold)
+        self.badge.textAlignment = .center
+        self.badge.textColor = .white
+        self.badge.backgroundColor = UIColor.systemBlue
+        self.badge.clipsToBounds = true
+        self.addSubview(self.badge)
+        self.minus.backgroundColor = UIColor(white: 0.95, alpha: 0.92)
+        self.minus.layer.cornerRadius = 8
+        self.minus.isHidden = true
+        let bar = UIView(frame: CGRect(x: 4, y: 7.2, width: 8, height: 1.6))
+        bar.backgroundColor = UIColor(white: 0.36, alpha: 1)
+        self.minus.addSubview(bar)
+        self.addSubview(self.minus)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func configure(context: AccountContext, presentationData: PresentationData, peer: EnginePeer, unread: Int, editing: Bool, showTitle: Bool) {
+        self.peer = peer
+        self.configuredContext = context
+        self.configuredPresentation = presentationData
+        self.showTitle = showTitle
+        self.unread = unread
+        self.title.text = peer.compactDisplayTitle
+        self.title.textColor = presentationData.theme.list.itemPrimaryTextColor
+        self.title.isHidden = !showTitle
+        self.badge.isHidden = unread <= 0
+        self.badge.text = unread > 99 ? "99+" : "\(unread)"
+        self.minus.isHidden = !editing
+        self.setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let peer = self.peer, let context = self.configuredContext, let presentationData = self.configuredPresentation else { return }
+        let side = min(60, max(28, self.bounds.width - 8))
+        self.avatar.frame = CGRect(x: floor((self.bounds.width - side) / 2), y: 4, width: side, height: side)
+        self.avatar.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: side, height: side))
+        self.title.frame = CGRect(x: 2, y: self.avatar.frame.maxY + 3, width: self.bounds.width - 4, height: 16)
+        let badgeWidth = max(18, self.badge.intrinsicContentSize.width + 8)
+        self.badge.frame = CGRect(x: self.avatar.frame.maxX - badgeWidth + 4, y: self.avatar.frame.minY - 3, width: badgeWidth, height: 18)
+        self.badge.layer.cornerRadius = 9
+        self.minus.frame = CGRect(x: self.avatar.frame.minX - 5, y: self.avatar.frame.minY - 5, width: 16, height: 16)
+        self.bringSubviewToFront(self.minus)
+        self.bringSubviewToFront(self.badge)
+    }
+
+    func minusContains(_ point: CGPoint, in view: UIView) -> Bool {
+        guard !self.minus.isHidden else { return false }
+        let frame = self.minus.convert(self.minus.bounds, to: view).insetBy(dx: -8, dy: -8)
+        return frame.contains(point)
+    }
+}
+
+private final class BotsFolderSearchRow: UIView {
+    private(set) var peer: EnginePeer?
+    private let avatar = AvatarNode(font: avatarPlaceholderFont(size: 16))
     private let title = UILabel()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         self.addSubview(self.avatar.view)
-        self.title.font = UIFont.systemFont(ofSize: 11)
-        self.title.textAlignment = .center
-        self.title.numberOfLines = 2
+        self.title.font = UIFont.systemFont(ofSize: 16)
         self.addSubview(self.title)
-        self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped)))
-        let press = UILongPressGestureRecognizer(target: self, action: #selector(self.pressed(_:)))
-        press.minimumPressDuration = 0.35
-        self.addGestureRecognizer(press)
     }
+
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(context: AccountContext, presentationData: PresentationData, peer: EnginePeer, unread: Int, editing: Bool, showTitle: Bool) {
-        _ = editing
+    func configure(context: AccountContext, presentationData: PresentationData, peer: EnginePeer) {
         self.peer = peer
-        self.configuredContext = context
-        self.configuredPresentation = presentationData
-        self.configuredUnread = unread
-        self.configuredShowTitle = showTitle
+        self.avatar.frame = CGRect(x: 4, y: 6, width: 40, height: 40)
+        self.avatar.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: 40, height: 40))
         self.title.text = peer.compactDisplayTitle
         self.title.textColor = presentationData.theme.list.itemPrimaryTextColor
+        self.title.frame = CGRect(x: 54, y: 0, width: self.bounds.width - 62, height: self.bounds.height)
+    }
+}
+
+private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
+    private let dim = UIView()
+    private let card = UIView()
+    private let nameField = UITextField()
+    private let preview = BotsFolderPlateView()
+    private var shape = "compact"
+    private var form = "square"
+    private var shapeButtons: [UIButton] = []
+    private var formButtons: [UIButton] = []
+    private var previewPeers: [EnginePeer] = []
+    private var context: AccountContext?
+    private var presentationData: PresentationData?
+    private var onCancel: (() -> Void)?
+    private var onDone: ((String, String, String) -> Void)?
+    private var onDelete: (() -> Void)?
+    private let deleteButton = UIButton(type: .system)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.dim.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        self.dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.cancel)))
+        self.addSubview(self.dim)
+        self.card.backgroundColor = .systemBackground
+        self.card.layer.cornerRadius = 28
+        self.card.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        self.addSubview(self.card)
+        self.nameField.borderStyle = .roundedRect
+        self.nameField.delegate = self
+        self.card.addSubview(self.nameField)
+        self.card.addSubview(self.preview)
+        self.deleteButton.setTitle("Удалить папку", for: .normal)
+        self.deleteButton.setTitleColor(.systemRed, for: .normal)
+        self.deleteButton.addTarget(self, action: #selector(self.deleteFolder), for: .touchUpInside)
+        self.card.addSubview(self.deleteButton)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func present(context: AccountContext, presentationData: PresentationData, title: String, preview: [EnginePeer], shape: String, form: String, canDelete: Bool, onCancel: @escaping () -> Void, onDone: @escaping (String, String, String) -> Void, onDelete: @escaping () -> Void) {
+        self.context = context
+        self.presentationData = presentationData
+        self.previewPeers = preview
+        self.shape = shape
+        self.form = form
+        self.onCancel = onCancel
+        self.onDone = onDone
+        self.onDelete = onDelete
+        self.nameField.text = title
+        self.deleteButton.isHidden = !canDelete
+        self.card.backgroundColor = presentationData.theme.list.plainBackgroundColor
+        self.nameField.textColor = presentationData.theme.list.itemPrimaryTextColor
+        self.rebuildChoices()
+        self.refreshPreview()
         self.setNeedsLayout()
-        self.layoutIfNeeded()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard let peer = self.peer, let context = self.configuredContext, let presentationData = self.configuredPresentation else {
-            return
+        self.dim.frame = self.bounds
+        let height = min(self.bounds.height - 40, 560)
+        self.card.frame = CGRect(x: 0, y: self.bounds.height - height, width: self.bounds.width, height: height)
+        self.nameField.frame = CGRect(x: 16, y: 56, width: self.bounds.width - 32, height: 40)
+        self.preview.frame = CGRect(x: 16, y: 108, width: self.bounds.width - 32, height: 180)
+        let buttonWidth = (self.bounds.width - 48) / 3
+        for (index, button) in self.shapeButtons.enumerated() {
+            button.frame = CGRect(x: 16 + CGFloat(index) * (buttonWidth + 8), y: 300, width: buttonWidth, height: 44)
         }
-        let side = self.configuredShowTitle ? min(max(self.bounds.width, 1), 56) : min(max(self.bounds.width, 1), max(self.bounds.height, 1))
-        self.avatar.frame = CGRect(x: floor((self.bounds.width - side) / 2), y: 0, width: side, height: side)
-        self.avatar.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: max(side, 1), height: max(side, 1)))
-        self.title.isHidden = !self.configuredShowTitle
-        self.title.frame = CGRect(x: 0, y: side + 2, width: self.bounds.width, height: 28)
-        _ = self.configuredUnread
+        let formWidth = (self.bounds.width - 40) / 2
+        for (index, button) in self.formButtons.enumerated() {
+            button.frame = CGRect(x: 16 + CGFloat(index) * (formWidth + 8), y: 360, width: formWidth, height: 40)
+        }
+        self.deleteButton.frame = CGRect(x: 16, y: 416, width: self.bounds.width - 32, height: 36)
+        self.card.viewWithTag(91)?.frame = CGRect(x: 8, y: 8, width: 44, height: 36)
+        self.card.viewWithTag(92)?.frame = CGRect(x: self.bounds.width - 52, y: 8, width: 44, height: 36)
+        self.card.viewWithTag(93)?.frame = CGRect(x: 56, y: 8, width: self.bounds.width - 112, height: 36)
     }
 
-    @objc private func tapped() { if let peer { self.onTap?(peer) } }
-    @objc private func pressed(_ gesture: UILongPressGestureRecognizer) {
-        if gesture.state == .began, let peer { self.onLongPress?(peer) }
+    private func rebuildChoices() {
+        self.shapeButtons.forEach { $0.removeFromSuperview() }
+        self.formButtons.forEach { $0.removeFromSuperview() }
+        self.shapeButtons.removeAll()
+        self.formButtons.removeAll()
+        let shapes = [("compact", "Обычный"), ("large", "Увеличенный"), ("xxl", "XXL")]
+        for (id, title) in shapes {
+            let button = UIButton(type: .system)
+            button.setTitle(title, for: .normal)
+            button.tag = id == "compact" ? 0 : id == "large" ? 1 : 2
+            button.addTarget(self, action: #selector(self.chooseShape(_:)), for: .touchUpInside)
+            self.card.addSubview(button)
+            self.shapeButtons.append(button)
+        }
+        let forms = [("square", "Квадрат"), ("stack", "Плашка")]
+        for (id, title) in forms {
+            let button = UIButton(type: .system)
+            button.setTitle(title, for: .normal)
+            button.accessibilityIdentifier = id
+            button.addTarget(self, action: #selector(self.chooseForm(_:)), for: .touchUpInside)
+            self.card.addSubview(button)
+            self.formButtons.append(button)
+        }
+        let cancel = UIButton(type: .system)
+        cancel.setTitle("✕", for: .normal)
+        cancel.frame = CGRect(x: 8, y: 8, width: 44, height: 36)
+        cancel.addTarget(self, action: #selector(self.cancel), for: .touchUpInside)
+        cancel.tag = 91
+        self.card.viewWithTag(91)?.removeFromSuperview()
+        self.card.addSubview(cancel)
+        let done = UIButton(type: .system)
+        done.setTitle("✓", for: .normal)
+        done.tag = 92
+        done.addTarget(self, action: #selector(self.done), for: .touchUpInside)
+        self.card.viewWithTag(92)?.removeFromSuperview()
+        self.card.addSubview(done)
+        let title = UILabel()
+        title.text = "Изменить группу"
+        title.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        title.textAlignment = .center
+        title.tag = 93
+        self.card.viewWithTag(93)?.removeFromSuperview()
+        self.card.addSubview(title)
+        self.setNeedsLayout()
+    }
+
+    override func layoutIfNeeded() {
+        super.layoutIfNeeded()
+    }
+
+    private func refreshPreview() {
+        guard let context = self.context, let presentationData = self.presentationData else { return }
+        self.preview.configure(context: context, presentationData: presentationData, title: self.nameField.text ?? "", preview: self.previewPeers, unread: 0, shape: self.shape, form: self.form, editing: false)
+        for button in self.shapeButtons {
+            let id = button.tag == 0 ? "compact" : button.tag == 1 ? "large" : "xxl"
+            button.tintColor = id == self.shape ? UIColor.systemBlue : presentationData.theme.list.itemPrimaryTextColor
+        }
+        for button in self.formButtons {
+            let on = button.accessibilityIdentifier == self.form
+            button.tintColor = on ? UIColor.systemBlue : presentationData.theme.list.itemPrimaryTextColor
+        }
+    }
+
+    @objc private func chooseShape(_ sender: UIButton) {
+        self.shape = sender.tag == 0 ? "compact" : sender.tag == 1 ? "large" : "xxl"
+        self.refreshPreview()
+    }
+
+    @objc private func chooseForm(_ sender: UIButton) {
+        self.form = sender.accessibilityIdentifier ?? "square"
+        self.refreshPreview()
+    }
+
+    @objc private func cancel() { self.onCancel?() }
+    @objc private func done() { self.onDone?(self.nameField.text ?? "", self.shape, self.form) }
+    @objc private func deleteFolder() { self.onDelete?() }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        textField.resignFirstResponder()
+        self.refreshPreview()
+        return true
     }
 }

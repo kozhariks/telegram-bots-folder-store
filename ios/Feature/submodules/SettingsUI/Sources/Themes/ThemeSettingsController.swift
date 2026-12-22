@@ -42,6 +42,9 @@ private final class ThemeSettingsControllerArguments {
     let toggleSendWithCmdEnter: (Bool) -> Void
     let toggleShowNextMediaOnTap: (Bool) -> Void
     let toggleBotsFolderStoreMode: (Bool) -> Void
+    let toggleBotsFolderWallpaper: (Bool) -> Void
+    let toggleBotsFolderWallpaperBlur: (Bool) -> Void
+    let pickBotsFolderWallpaper: () -> Void
     let selectAppIcon: (PresentationAppIcon) -> Void
     let editTheme: (PresentationCloudTheme) -> Void
     let themeContextAction: (Bool, PresentationThemeReference, ASDisplayNode, ContextGesture?) -> Void
@@ -65,6 +68,9 @@ private final class ThemeSettingsControllerArguments {
         toggleSendWithCmdEnter: @escaping (Bool) -> Void,
         toggleShowNextMediaOnTap: @escaping (Bool) -> Void,
         toggleBotsFolderStoreMode: @escaping (Bool) -> Void,
+        toggleBotsFolderWallpaper: @escaping (Bool) -> Void,
+        toggleBotsFolderWallpaperBlur: @escaping (Bool) -> Void,
+        pickBotsFolderWallpaper: @escaping () -> Void,
         selectAppIcon: @escaping (PresentationAppIcon) -> Void,
         editTheme: @escaping (PresentationCloudTheme) -> Void,
         themeContextAction: @escaping (Bool, PresentationThemeReference, ASDisplayNode, ContextGesture?) -> Void,
@@ -87,6 +93,9 @@ private final class ThemeSettingsControllerArguments {
         self.toggleSendWithCmdEnter = toggleSendWithCmdEnter
         self.toggleShowNextMediaOnTap = toggleShowNextMediaOnTap
         self.toggleBotsFolderStoreMode = toggleBotsFolderStoreMode
+        self.toggleBotsFolderWallpaper = toggleBotsFolderWallpaper
+        self.toggleBotsFolderWallpaperBlur = toggleBotsFolderWallpaperBlur
+        self.pickBotsFolderWallpaper = pickBotsFolderWallpaper
         self.selectAppIcon = selectAppIcon
         self.editTheme = editTheme
         self.themeContextAction = themeContextAction
@@ -115,6 +124,9 @@ public enum ThemeSettingsEntryTag: ItemListItemTag {
     case sendWithCmdEnter
     case tapForNextMedia
     case botsFolderStoreMode
+    case botsFolderIphoneFolders
+    case botsFolderWallpaper
+    case botsFolderWallpaperBlur
     case nightMode
     case edit
     
@@ -149,6 +161,13 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
     case showNextMediaOnTapInfo(PresentationTheme, String)
     case botsFolderStoreMode(PresentationTheme, String, Bool)
     case botsFolderStoreModeInfo(PresentationTheme, String)
+    case botsFolderIphoneFolders(PresentationTheme, String, Bool)
+    case botsFolderIphoneFoldersInfo(PresentationTheme, String)
+    case botsFolderWallpaper(PresentationTheme, String, Bool)
+    case botsFolderWallpaperInfo(PresentationTheme, String)
+    case botsFolderWallpaperBlur(PresentationTheme, String, Bool)
+    case botsFolderWallpaperBlurInfo(PresentationTheme, String)
+    case botsFolderWallpaperPick(PresentationTheme, String, String)
     
     var section: ItemListSectionId {
         switch self {
@@ -162,7 +181,7 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 return ThemeSettingsControllerSection.icon.rawValue
             case .powerSaving, .stickersAndEmoji:
                 return ThemeSettingsControllerSection.message.rawValue
-            case .otherHeader, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo, .botsFolderStoreMode, .botsFolderStoreModeInfo:
+            case .otherHeader, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo, .botsFolderStoreMode, .botsFolderStoreModeInfo, .botsFolderIphoneFolders, .botsFolderIphoneFoldersInfo, .botsFolderWallpaper, .botsFolderWallpaperInfo, .botsFolderWallpaperBlur, .botsFolderWallpaperBlurInfo, .botsFolderWallpaperPick:
                 return ThemeSettingsControllerSection.other.rawValue
         }
     }
@@ -211,6 +230,20 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
             return 19
         case .botsFolderStoreModeInfo:
             return 20
+        case .botsFolderIphoneFolders:
+            return 21
+        case .botsFolderIphoneFoldersInfo:
+            return 22
+        case .botsFolderWallpaper:
+            return 23
+        case .botsFolderWallpaperInfo:
+            return 24
+        case .botsFolderWallpaperBlur:
+            return 25
+        case .botsFolderWallpaperBlurInfo:
+            return 26
+        case .botsFolderWallpaperPick:
+            return 27
         }
     }
     
@@ -342,6 +375,48 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 } else {
                     return false
                 }
+            case let .botsFolderIphoneFolders(lhsTheme, lhsTitle, lhsValue):
+                if case let .botsFolderIphoneFolders(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
+                    return true
+                } else {
+                    return false
+                }
+            case let .botsFolderIphoneFoldersInfo(lhsTheme, lhsText):
+                if case let .botsFolderIphoneFoldersInfo(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                    return true
+                } else {
+                    return false
+                }
+            case let .botsFolderWallpaper(lhsTheme, lhsTitle, lhsValue):
+                if case let .botsFolderWallpaper(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
+                    return true
+                } else {
+                    return false
+                }
+            case let .botsFolderWallpaperInfo(lhsTheme, lhsText):
+                if case let .botsFolderWallpaperInfo(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                    return true
+                } else {
+                    return false
+                }
+            case let .botsFolderWallpaperBlur(lhsTheme, lhsTitle, lhsValue):
+                if case let .botsFolderWallpaperBlur(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
+                    return true
+                } else {
+                    return false
+                }
+            case let .botsFolderWallpaperBlurInfo(lhsTheme, lhsText):
+                if case let .botsFolderWallpaperBlurInfo(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                    return true
+                } else {
+                    return false
+                }
+            case let .botsFolderWallpaperPick(lhsTheme, lhsTitle, lhsLabel):
+                if case let .botsFolderWallpaperPick(rhsTheme, rhsTitle, rhsLabel) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsLabel == rhsLabel {
+                    return true
+                } else {
+                    return false
+                }
         }
     }
     
@@ -438,6 +513,28 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 }, tag: ThemeSettingsEntryTag.botsFolderStoreMode)
             case let .botsFolderStoreModeInfo(_, text):
                 return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+            case let .botsFolderIphoneFolders(_, title, value):
+                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                    UserDefaults.standard.set(value, forKey: "botsFolderStore.iphoneFolders")
+                }, tag: ThemeSettingsEntryTag.botsFolderIphoneFolders)
+            case let .botsFolderIphoneFoldersInfo(_, text):
+                return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+            case let .botsFolderWallpaper(_, title, value):
+                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                    arguments.toggleBotsFolderWallpaper(value)
+                }, tag: ThemeSettingsEntryTag.botsFolderWallpaper)
+            case let .botsFolderWallpaperInfo(_, text):
+                return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+            case let .botsFolderWallpaperBlur(_, title, value):
+                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                    arguments.toggleBotsFolderWallpaperBlur(value)
+                }, tag: ThemeSettingsEntryTag.botsFolderWallpaperBlur)
+            case let .botsFolderWallpaperBlurInfo(_, text):
+                return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+            case let .botsFolderWallpaperPick(_, title, label):
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: nil, title: title, label: label, labelStyle: .text, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                    arguments.pickBotsFolderWallpaper()
+                })
         }
     }
 }
@@ -546,7 +643,28 @@ private func themeSettingsControllerEntries(
     entries.append(.showNextMediaOnTap(presentationData.theme, strings.Appearance_ShowNextMediaOnTap, mediaSettings.showNextMediaOnTap))
     entries.append(.showNextMediaOnTapInfo(presentationData.theme, strings.Appearance_ShowNextMediaOnTapInfo))
     entries.append(.botsFolderStoreMode(presentationData.theme, "Mini App home screen", chatSettings.botsFolderStoreMode))
-    entries.append(.botsFolderStoreModeInfo(presentationData.theme, "Show bots folder as an app grid. Tap opens chat, long-press opens Mini App."))
+    entries.append(.botsFolderStoreModeInfo(presentationData.theme, "Show bots folder as a home screen. Tap opens the Mini App, long-press opens the chat. Hold an empty spot to edit."))
+    let iphoneFolders = UserDefaults.standard.object(forKey: "botsFolderStore.iphoneFolders") == nil ? true : UserDefaults.standard.bool(forKey: "botsFolderStore.iphoneFolders")
+    entries.append(.botsFolderIphoneFolders(presentationData.theme, "iPhone-style groups", iphoneFolders))
+    entries.append(.botsFolderIphoneFoldersInfo(presentationData.theme, "Open a group by expanding it from its icon. Turn off to open the group without that motion."))
+    let wallpaperEnabled = UserDefaults.standard.object(forKey: "botsFolderStore.wallpaperEnabled") == nil ? true : UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperEnabled")
+    entries.append(.botsFolderWallpaper(presentationData.theme, "Обои папок", wallpaperEnabled))
+    entries.append(.botsFolderWallpaperInfo(presentationData.theme, "Свои обои за списком папок и рабочим столом Mini App, отдельно от фона чата."))
+    entries.append(.botsFolderWallpaperBlur(presentationData.theme, "Размытие обоев папок", UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperBlur")))
+    entries.append(.botsFolderWallpaperBlurInfo(presentationData.theme, "Как у обоев чата: размытие и движение выбираются при установке фона."))
+    let blur = UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperBlur")
+    let motion = UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperMotion")
+    let wallpaperLabel: String
+    if blur && motion {
+        wallpaperLabel = "Размытие и движение"
+    } else if blur {
+        wallpaperLabel = "Размытие"
+    } else if motion {
+        wallpaperLabel = "Движение"
+    } else {
+        wallpaperLabel = ""
+    }
+    entries.append(.botsFolderWallpaperPick(presentationData.theme, "Выбрать обои папок", wallpaperLabel))
     
     return entries
 }
@@ -556,6 +674,7 @@ public protocol ThemeSettingsController {
 }
 
 private final class ThemeSettingsControllerImpl: ItemListController, ThemeSettingsController {
+    var botsWallpaperPickSession: BotsWallpaperPickSession?
 }
 
 public func themeSettingsController(context: AccountContext, focusOnItemTag: ThemeSettingsEntryTag? = nil) -> ViewController {
@@ -565,6 +684,9 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
 
     var pushControllerImpl: ((ViewController) -> Void)?
     var presentControllerImpl: ((ViewController, Any?) -> Void)?
+    var presentBotsWallpaperPickerImpl: (() -> Void)?
+    let botsWallpaperRevision = ValuePromise<Int>(0, ignoreRepeated: true)
+    let botsWallpaperRevisionValue = Atomic<Int>(value: 0)
     var updateControllersImpl: ((([UIViewController]) -> [UIViewController]) -> Void)?
     var presentInGlobalOverlayImpl: ((ViewController, Any?) -> Void)?
     var getNavigationControllerImpl: (() -> NavigationController?)?
@@ -683,6 +805,14 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         let _ = updateChatSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
             return current.withUpdatedBotsFolderStoreMode(value)
         }).start()
+    }, toggleBotsFolderWallpaper: { value in
+        UserDefaults.standard.set(value, forKey: "botsFolderStore.wallpaperEnabled")
+        botsWallpaperRevision.set(botsWallpaperRevisionValue.modify { $0 + 1 })
+    }, toggleBotsFolderWallpaperBlur: { value in
+        UserDefaults.standard.set(value, forKey: "botsFolderStore.wallpaperBlur")
+        botsWallpaperRevision.set(botsWallpaperRevisionValue.modify { $0 + 1 })
+    }, pickBotsFolderWallpaper: {
+        presentBotsWallpaperPickerImpl?()
     }, selectAppIcon: { icon in
         let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
         |> deliverOnMainQueue).start(next: { peer in
@@ -1172,9 +1302,10 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         removedThemeIndexesPromise.get(),
         animatedEmojiStickers,
         context.account.postbox.peerView(id: context.account.peerId),
-        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
+        botsWallpaperRevision.get()
     )
-    |> map { presentationData, sharedData, cloudThemes, availableAppIcons, currentAppIconName, removedThemeIndexes, animatedEmojiStickers, peerView, accountPeer -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { presentationData, sharedData, cloudThemes, availableAppIcons, currentAppIconName, removedThemeIndexes, animatedEmojiStickers, peerView, accountPeer, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.presentationThemeSettings]?.get(PresentationThemeSettings.self) ?? PresentationThemeSettings.defaultSettings
         let chatSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.chatSettings]?.get(ChatSettings.self) ?? ChatSettings.defaultSettings
         let mediaSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.mediaDisplaySettings]?.get(MediaDisplaySettings.self) ?? MediaDisplaySettings.defaultSettings
@@ -1239,6 +1370,19 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
     }
     presentControllerImpl = { [weak controller] c, a in
         controller?.present(c, in: .window(.root), with: a, blockInteraction: true)
+    }
+    presentBotsWallpaperPickerImpl = { [weak controller] in
+        guard let controller else {
+            return
+        }
+        let session = BotsWallpaperPickSession(host: controller, saved: {
+            botsWallpaperRevision.set(botsWallpaperRevisionValue.modify { $0 + 1 })
+        })
+        if controller.botsWallpaperPickSession != nil {
+            controller.botsWallpaperPickSession = nil
+        }
+        controller.botsWallpaperPickSession = session
+        session.start()
     }
     updateControllersImpl = { [weak controller] f in
         if let navigationController = controller?.navigationController as? NavigationController {
@@ -1684,5 +1828,183 @@ private final class ContextControllerContentSourceImpl: ContextControllerContent
     }
     
     func animatedIn() {
+    }
+}
+
+private func botsWallpaperFileURL() -> URL {
+    let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
+    return folder.appendingPathComponent("bots-home-wallpaper.jpg")
+}
+
+private func saveBotsWallpaper(_ image: UIImage, blur: Bool, motion: Bool, tone: CGFloat) -> Bool {
+    let maxSide = max(image.size.width, image.size.height)
+    let rendered: UIImage
+    if maxSide > 1920 {
+        let scale = 1920 / maxSide
+        let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+        let renderer = UIGraphicsImageRenderer(size: size)
+        rendered = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    } else {
+        rendered = image
+    }
+    guard let data = rendered.jpegData(compressionQuality: 0.9) else {
+        return false
+    }
+    do {
+        try data.write(to: botsWallpaperFileURL(), options: .atomic)
+    } catch {
+        return false
+    }
+    UserDefaults.standard.set(true, forKey: "botsFolderStore.wallpaperEnabled")
+    UserDefaults.standard.set(blur, forKey: "botsFolderStore.wallpaperBlur")
+    UserDefaults.standard.set(motion, forKey: "botsFolderStore.wallpaperMotion")
+    UserDefaults.standard.set(Double(tone), forKey: "botsFolderStore.wallpaperTone")
+    UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "botsFolderStore.wallpaperRevision") + 1, forKey: "botsFolderStore.wallpaperRevision")
+    return true
+}
+
+private final class BotsWallpaperPickSession: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    private weak var host: ViewController?
+    private let saved: () -> Void
+
+    init(host: ViewController, saved: @escaping () -> Void) {
+        self.host = host
+        self.saved = saved
+    }
+
+    func start() {
+        let picker = UIImagePickerController()
+        picker.sourceType = .photoLibrary
+        picker.delegate = self
+        self.host?.present(picker, animated: true)
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        let image = (info[.originalImage] as? UIImage)
+        picker.dismiss(animated: true) { [weak self] in
+            guard let self, let image, let host = self.host else {
+                return
+            }
+            let preview = BotsWallpaperPreviewController(image: image, saved: self.saved)
+            host.present(preview, animated: true)
+        }
+    }
+}
+
+private final class BotsWallpaperPreviewController: UIViewController {
+    private let image: UIImage
+    private let saved: () -> Void
+    private let imageView = UIImageView()
+    private let toneView = UIView()
+    private let slider = UISlider()
+    private let blurSwitch = UISwitch()
+    private let motionSwitch = UISwitch()
+
+    init(image: UIImage, saved: @escaping () -> Void) {
+        self.image = image
+        self.saved = saved
+        super.init(nibName: nil, bundle: nil)
+        self.modalPresentationStyle = .fullScreen
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.view.backgroundColor = .black
+        self.imageView.image = self.image
+        self.imageView.contentMode = .scaleAspectFill
+        self.imageView.clipsToBounds = true
+        self.view.addSubview(self.imageView)
+        self.toneView.isUserInteractionEnabled = false
+        self.view.addSubview(self.toneView)
+
+        let title = UILabel()
+        title.text = "Светлее или темнее"
+        title.textColor = .white
+        title.font = .systemFont(ofSize: 17, weight: .semibold)
+        title.tag = 11
+        self.view.addSubview(title)
+
+        self.slider.minimumValue = -1
+        self.slider.maximumValue = 1
+        self.slider.value = Float(UserDefaults.standard.double(forKey: "botsFolderStore.wallpaperTone"))
+        self.slider.addTarget(self, action: #selector(self.toneChanged), for: .valueChanged)
+        self.view.addSubview(self.slider)
+
+        let blurLabel = UILabel()
+        blurLabel.text = "Размытие"
+        blurLabel.textColor = .white
+        blurLabel.tag = 12
+        self.view.addSubview(blurLabel)
+        self.blurSwitch.isOn = UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperBlur")
+        self.view.addSubview(self.blurSwitch)
+
+        let motionLabel = UILabel()
+        motionLabel.text = "Движение"
+        motionLabel.textColor = .white
+        motionLabel.tag = 13
+        self.view.addSubview(motionLabel)
+        self.motionSwitch.isOn = UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperMotion")
+        self.view.addSubview(self.motionSwitch)
+
+        let cancel = UIButton(type: .system)
+        cancel.setTitle("Отмена", for: .normal)
+        cancel.tag = 14
+        cancel.addTarget(self, action: #selector(self.cancelPressed), for: .touchUpInside)
+        self.view.addSubview(cancel)
+
+        let save = UIButton(type: .system)
+        save.setTitle("Установить обои", for: .normal)
+        save.tag = 15
+        save.addTarget(self, action: #selector(self.savePressed), for: .touchUpInside)
+        self.view.addSubview(save)
+        self.toneChanged()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let bounds = self.view.bounds
+        self.imageView.frame = bounds
+        self.toneView.frame = bounds
+        let bottom = bounds.height - self.view.safeAreaInsets.bottom - 16
+        self.view.viewWithTag(15)?.frame = CGRect(x: 20, y: bottom - 44, width: bounds.width - 40, height: 44)
+        self.view.viewWithTag(14)?.frame = CGRect(x: 20, y: bottom - 92, width: bounds.width - 40, height: 36)
+        self.motionSwitch.frame = CGRect(x: bounds.width - 72, y: bottom - 140, width: 52, height: 32)
+        self.view.viewWithTag(13)?.frame = CGRect(x: 20, y: bottom - 140, width: 160, height: 32)
+        self.blurSwitch.frame = CGRect(x: bounds.width - 72, y: bottom - 180, width: 52, height: 32)
+        self.view.viewWithTag(12)?.frame = CGRect(x: 20, y: bottom - 180, width: 160, height: 32)
+        self.slider.frame = CGRect(x: 20, y: bottom - 224, width: bounds.width - 40, height: 32)
+        self.view.viewWithTag(11)?.frame = CGRect(x: 20, y: bottom - 256, width: bounds.width - 40, height: 24)
+    }
+
+    @objc private func toneChanged() {
+        let tone = CGFloat(self.slider.value)
+        if tone > 0.01 {
+            self.toneView.backgroundColor = UIColor.white.withAlphaComponent(tone * 0.47)
+        } else if tone < -0.01 {
+            self.toneView.backgroundColor = UIColor.black.withAlphaComponent(-tone * 0.43)
+        } else {
+            self.toneView.backgroundColor = .clear
+        }
+    }
+
+    @objc private func cancelPressed() {
+        self.dismiss(animated: true)
+    }
+
+    @objc private func savePressed() {
+        if saveBotsWallpaper(self.image, blur: self.blurSwitch.isOn, motion: self.motionSwitch.isOn, tone: CGFloat(self.slider.value)) {
+            self.saved()
+        }
+        self.dismiss(animated: true)
     }
 }

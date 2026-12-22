@@ -75,7 +75,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private static final int COLUMNS = 4;
     private static final int DOCK_LIMIT = 5;
     private static final int HEADER_HEIGHT_DP = 36;
-    private static final int EDIT_HOLD_MS = 3000;
+    private static final int EDIT_HOLD_MS = 2000;
     private static final int CELL_HEIGHT_DP = 100;
 
     private final Theme.ResourcesProvider resourcesProvider;
@@ -146,7 +146,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         editDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public void onLongPress(MotionEvent e) {
-                // Edit mode starts only after the dedicated three-second hold.
+                // Edit mode starts only after the dedicated two-second hold.
             }
 
             @Override
@@ -1334,12 +1334,19 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         removeFromDock(user.id);
         GroupFolderCell plate = plateAt(x, y);
-        View target = plate != null ? plate : gridChildAt(x - gridView.getLeft(), y - gridView.getTop());
+        View target = plate != null ? plate : homeCellAt(x, y);
         if (target != null) {
             int position = gridView.getChildAdapterPosition(target);
             Entry dest = adapter.getEntry(position);
             if (dest != null && dest.type == Entry.HOLD) {
-                placeHomeApp(user, homeSlotAt(x, y));
+                int slot = homeSlotAt(x, y);
+                if (slot >= 0) {
+                    placeHomeApp(user, slot);
+                } else if (BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(user, state))) {
+                    persistAndRefresh();
+                } else {
+                    placeHomeApp(user, -1);
+                }
                 return;
             }
             if (dest != null && dest.type == Entry.GROUP && dest.groupId != null) {
@@ -1358,33 +1365,88 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 post(this::animateSettledGroup);
                 return;
             }
-            if (dest != null && (dest.type == Entry.APP || dest.type == Entry.SPACER)) {
+            if (homeLooseEntry(dest)) {
                 placeHomeApp(user, looseIndex(position));
                 return;
             }
+            if (dest != null && dest.type == Entry.APP) {
+                // A category icon is not a home cell. Keep a home app where it was.
+                if (BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(user, state))) {
+                    persistAndRefresh();
+                    return;
+                }
+            }
         }
-        placeHomeApp(user, homeSlotAt(x, y));
+        int slot = homeSlotAt(x, y);
+        if (slot < 0 && BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(user, state))) {
+            persistAndRefresh();
+            return;
+        }
+        placeHomeApp(user, slot);
+    }
+
+    private boolean homeLooseEntry(Entry entry) {
+        if (entry == null) {
+            return false;
+        }
+        if (entry.type == Entry.SPACER) {
+            return true;
+        }
+        return entry.type == Entry.APP && entry.user != null
+                && BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(entry.user, state));
     }
 
     private int looseIndex(int adapterPosition) {
         int index = 0;
         for (int i = 0; i < adapterPosition && i < adapter.entries.size(); i++) {
-            Entry entry = adapter.entries.get(i);
-            if (entry.type == Entry.APP || entry.type == Entry.SPACER) {
+            if (homeLooseEntry(adapter.entries.get(i))) {
                 index++;
             }
         }
         return index;
     }
 
+    private View homeCellAt(float x, float y) {
+        float localX = x - gridView.getLeft();
+        float localY = y - gridView.getTop();
+        View best = null;
+        float bestDistance = Float.MAX_VALUE;
+        for (int i = 0; i < gridView.getChildCount(); i++) {
+            View child = gridView.getChildAt(i);
+            if (localX < child.getX() || localX > child.getX() + child.getWidth()) {
+                continue;
+            }
+            float rowTop = child.getY();
+            float rowBottom = child.getY() + child.getHeight();
+            for (int j = 0; j < gridView.getChildCount(); j++) {
+                View other = gridView.getChildAt(j);
+                if (Math.abs(other.getY() - child.getY()) <= AndroidUtilities.dp(2)) {
+                    rowTop = Math.min(rowTop, other.getY());
+                    rowBottom = Math.max(rowBottom, other.getY() + other.getHeight());
+                }
+            }
+            if (localY < rowTop || localY > rowBottom) {
+                continue;
+            }
+            float dx = localX - (child.getX() + child.getWidth() / 2f);
+            float dy = localY - (rowTop + rowBottom) / 2f;
+            float distance = dx * dx + dy * dy;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = child;
+            }
+        }
+        return best;
+    }
+
     private int homeSlotAt(float x, float y) {
-        View child = gridChildAt(x - gridView.getLeft(), y - gridView.getTop());
+        View child = homeCellAt(x, y);
         if (child == null) {
             return -1;
         }
         int position = gridView.getChildAdapterPosition(child);
         Entry entry = adapter.getEntry(position);
-        if (entry != null && (entry.type == Entry.APP || entry.type == Entry.SPACER)) {
+        if (homeLooseEntry(entry)) {
             return looseIndex(position);
         }
         return -1;

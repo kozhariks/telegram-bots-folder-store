@@ -17,6 +17,7 @@ on:
 # Rebuild requested after build 66 was dropped while waiting for a macOS runner.
 # Rebuild requested after build 67 was dropped while waiting for a macOS runner.
 # Rebuild requested so a sideload resign without App Groups no longer opens to a black screen.
+# Rebuild requested after build 70 was dropped while waiting for a macOS runner.
 
 env:
   TELEGRAM_IOS_REF: '24638bc69bd083981b178dd1e7f921eebbf7fc46'

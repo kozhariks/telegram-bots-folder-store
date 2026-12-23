@@ -20,6 +20,7 @@ import UndoUI
 import LegacyUI
 import PassportUI
 import SettingsUI
+import ChatListUI
 import AppBundle
 import UrlHandling
 import OpenSSLEncryptionProvider
@@ -375,6 +376,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         })
         
         let launchStartTime = CFAbsoluteTimeGetCurrent()
+        BotsFolderStoreHelper.presentChatSettings = { context, controller in
+            controller.push(themeSettingsController(context: context))
+        }
         
         defaultNavigationBarImpl = { presentationData in
             return NavigationBarNode(presentationData: presentationData)

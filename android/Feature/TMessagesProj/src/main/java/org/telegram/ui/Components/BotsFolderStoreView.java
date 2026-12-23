@@ -169,7 +169,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         addView(wallpaperView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         emptyView = new TextView(context);
-        emptyView.setText("No apps yet\nOpen a Mini App once — it will appear here");
+        emptyView.setText(BotsFolderStrings.emptyHome());
         emptyView.setGravity(Gravity.CENTER);
         emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         emptyView.setLineSpacing(AndroidUtilities.dp(4), 1f);
@@ -292,7 +292,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         addView(gridPlaceholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         addView(gridView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        backView = headerButton(context, "Back");
+        backView = headerButton(context, BotsFolderStrings.t("Back", "Назад"));
         backView.setOnClickListener(v -> {
             openGroupId = null;
             updateHeader();
@@ -308,13 +308,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, HEADER_HEIGHT_DP, Gravity.TOP, 72, 0, 72, 0));
 
-        editView = headerButton(context, "Edit");
+        editView = headerButton(context, BotsFolderStrings.t("Edit", "Изменить"));
         editView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         editView.setOnClickListener(v -> toggleEdit());
         addView(editView, LayoutHelper.createFrame(64, HEADER_HEIGHT_DP, Gravity.RIGHT | Gravity.TOP, 0, 0, 8, 0));
 
         doneView = new TextView(context);
-        doneView.setText("Готово");
+        doneView.setText(BotsFolderStrings.done());
         doneView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         doneView.setTypeface(AndroidUtilities.bold());
         doneView.setGravity(Gravity.CENTER);
@@ -339,7 +339,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         addView(dockView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 112, Gravity.BOTTOM, 12, 0, 12, 12));
         dockHintView = new TextView(context);
-        dockHintView.setText("Перетащите приложение в нижнюю панель");
+        dockHintView.setText(BotsFolderStrings.dockHint());
         dockHintView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         dockHintView.setGravity(Gravity.CENTER);
         dockHintView.setTextColor(0xEEFFFFFF);
@@ -1041,9 +1041,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         String name = UserObject.getUserName(user);
         AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
-        builder.setTitle("Удалить и заблокировать");
+        builder.setTitle(BotsFolderStrings.deleteAndBlock());
         builder.setMessage(name);
-        builder.setPositiveButton("Удалить и заблокировать", (dialog, which) -> {
+        builder.setPositiveButton(BotsFolderStrings.deleteAndBlock(), (dialog, which) -> {
             MessagesController.getInstance(currentAccount).blockPeer(user.id);
             MessagesController.getInstance(currentAccount).deleteDialog(user.id, 0);
             BotsFolderStoreCatalog.hideApp(user.id, state);
@@ -1056,7 +1056,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
             }
         });
-        builder.setNegativeButton("Отмена", null);
+        builder.setNegativeButton(BotsFolderStrings.cancel(), null);
         Activity activity = activity();
         if (activity != null) {
             builder.show();
@@ -1065,9 +1065,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     private void confirmDeleteGroup(String groupId) {
         AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), resourcesProvider);
-        builder.setTitle("Удалить папку");
+        builder.setTitle(BotsFolderStrings.deleteFolder());
         builder.setMessage(BotsFolderStoreCatalog.title(groupId, state));
-        builder.setPositiveButton("Удалить папку", (dialog, which) -> {
+        builder.setPositiveButton(BotsFolderStrings.deleteFolder(), (dialog, which) -> {
             ArrayList<TLRPC.User> members = adapter.members(groupId);
             for (int i = 0; i < members.size(); i++) {
                 state.overrides.put(String.valueOf(members.get(i).id), BotsFolderStoreCatalog.HOME);
@@ -1076,7 +1076,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             persistAndRefresh();
             closeOverlay(false);
         });
-        builder.setNegativeButton("Отмена", null);
+        builder.setNegativeButton(BotsFolderStrings.cancel(), null);
         if (activity() != null) {
             builder.show();
         }
@@ -1870,7 +1870,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         if (overlayMembers.isEmpty()) {
             TextView empty = new TextView(getContext());
-            empty.setText("В этой группе пока нет приложений");
+            empty.setText(BotsFolderStrings.emptyGroup());
             empty.setGravity(Gravity.CENTER);
             empty.setTextColor(0xEEFFFFFF);
             overlayRows.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(72)));
@@ -2050,13 +2050,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 mine.add(user);
             }
         }
-        addSearchSection("Мои приложения", mine, true);
+        addSearchSection(BotsFolderStrings.myApps(), mine, true);
         if (searchQuery.length() > 0) {
-            addSearchSection("В магазине", storeResults, false);
+            addSearchSection(BotsFolderStrings.inStore(), storeResults, false);
         }
         if (mine.isEmpty() && storeResults.isEmpty()) {
             TextView empty = new TextView(getContext());
-            empty.setText(searchQuery.length() == 0 ? "Введите название приложения" : "Ничего не найдено");
+            empty.setText(searchQuery.length() == 0 ? BotsFolderStrings.typeAppName() : BotsFolderStrings.nothingFound());
             empty.setTextColor(0xEEFFFFFF);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, AndroidUtilities.dp(28), 0, 0);
@@ -2180,7 +2180,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         cancel.setGravity(Gravity.CENTER);
         cancel.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         TextView headerTitle = new TextView(context);
-        headerTitle.setText("Изменить группу");
+        headerTitle.setText(BotsFolderStrings.editGroup());
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         headerTitle.setTypeface(AndroidUtilities.bold());
         headerTitle.setGravity(Gravity.CENTER);
@@ -2220,7 +2220,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         sheet.addView(previewCard, previewLp);
 
         TextView sizeLabel = new TextView(context);
-        sizeLabel.setText("Размер");
+        sizeLabel.setText(BotsFolderStrings.size());
         sizeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         sizeLabel.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
         LinearLayout.LayoutParams sizeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2231,10 +2231,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         sizes.setOrientation(LinearLayout.HORIZONTAL);
         sizes.setGravity(Gravity.CENTER);
         String[] shapeIds = {"compact", "large", "xxl"};
-        String[] shapeNames = {"Обычный", "Увеличенный", "XXL"};
+        String[] shapeNames = {BotsFolderStrings.sizeRegular(), BotsFolderStrings.sizeLarge(), "XXL"};
         SizeChoiceView[] sizeButtons = new SizeChoiceView[3];
         String[] formIds = {"square", "stack"};
-        String[] formNames = {"Квадрат", "Плашка"};
+        String[] formNames = {BotsFolderStrings.formSquare(), BotsFolderStrings.formPlate()};
         TextView[] formButtons = new TextView[2];
         Runnable refreshPreview = () -> {
             previewFolder.setGroup(name.getText().toString(), preview, 0, selected[0], selectedForm[0]);
@@ -2285,7 +2285,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         sheet.addView(sizes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView formLabel = new TextView(context);
-        formLabel.setText("Форма");
+        formLabel.setText(BotsFolderStrings.form());
         formLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         formLabel.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
         LinearLayout.LayoutParams formLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2315,7 +2315,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         if (BotsFolderStoreCatalog.isCustomGroup(groupId, state) && adapter.members(groupId).isEmpty()) {
             TextView delete = new TextView(context);
-            delete.setText("Удалить папку");
+            delete.setText(BotsFolderStrings.deleteFolder());
             delete.setGravity(Gravity.CENTER);
             delete.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             delete.setTextColor(0xFFE53935);
@@ -2399,7 +2399,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         if (dest.type == Entry.APP && dest.user != null && dest.user.id != source.user.id) {
             String groupId = BotsFolderStoreCatalog.newCustomGroupId();
-            state.customGroups.add(new BotsFolderStoreCatalog.Group(groupId, "Folder", true));
+            state.customGroups.add(new BotsFolderStoreCatalog.Group(groupId, BotsFolderStrings.folder(), true));
             state.overrides.put(String.valueOf(source.user.id), groupId);
             state.overrides.put(String.valueOf(dest.user.id), groupId);
             persistAndRefresh();

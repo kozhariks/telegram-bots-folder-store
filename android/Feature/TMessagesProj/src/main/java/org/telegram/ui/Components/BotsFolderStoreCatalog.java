@@ -72,7 +72,7 @@ public final class BotsFolderStoreCatalog {
         ArrayList<Group> result = new ArrayList<>();
         for (String[] builtIn : BUILT_IN) {
             if (!state.hiddenGroups.contains(builtIn[0])) {
-                result.add(new Group(builtIn[0], builtIn[1], false));
+                result.add(new Group(builtIn[0], BotsFolderStrings.groupTitle(builtIn[0]), false));
             }
         }
         for (int i = 0; i < state.customGroups.size(); i++) {
@@ -172,7 +172,7 @@ public final class BotsFolderStoreCatalog {
                 return group.title;
             }
         }
-        return "Other";
+        return BotsFolderStrings.other();
     }
 
     public static void setTitle(String groupId, String title, State state) {

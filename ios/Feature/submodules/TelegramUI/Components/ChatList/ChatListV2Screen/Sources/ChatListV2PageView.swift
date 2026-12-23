@@ -362,6 +362,26 @@ final class ChatListV2PageView: UIView {
                         completion: {}
                     )
                 }
+                storeNode.openChatSettings = { [weak self] in
+                    guard let self, let controller = self.hostController() else {
+                        return
+                    }
+                    BotsFolderStoreHelper.presentChatSettings?(self.data.interactionHost.context, controller)
+                }
+                storeNode.onEditingChanged = { [weak self] editing in
+                    guard let self else {
+                        return
+                    }
+                    if let controller = self.hostController() as? ChatListControllerImpl {
+                        self.botsStoreNode?.showsInlineSettings = false
+                        controller.botsHomeEditingChanged(editing)
+                    } else {
+                        self.botsStoreNode?.showsInlineSettings = editing
+                        if let (size, insets) = self.layout.map({ ($0.size, $0.insets) }) {
+                            self.botsStoreNode?.updateLayout(size: size, insets: insets, transition: .immediate)
+                        }
+                    }
+                }
                 self.botsStoreNode = storeNode
                 self.addSubview(storeNode.view)
             }

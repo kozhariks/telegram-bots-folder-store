@@ -642,29 +642,30 @@ private func themeSettingsControllerEntries(
     }
     entries.append(.showNextMediaOnTap(presentationData.theme, strings.Appearance_ShowNextMediaOnTap, mediaSettings.showNextMediaOnTap))
     entries.append(.showNextMediaOnTapInfo(presentationData.theme, strings.Appearance_ShowNextMediaOnTapInfo))
-    entries.append(.botsFolderStoreMode(presentationData.theme, "Mini App home screen", chatSettings.botsFolderStoreMode))
-    entries.append(.botsFolderStoreModeInfo(presentationData.theme, "Show bots folder as a home screen. Tap opens the Mini App, long-press opens the chat. Hold an empty spot to edit."))
+    BotsFolderStrings.update(languageCode: presentationData.strings.primaryComponent.languageCode)
+    entries.append(.botsFolderStoreMode(presentationData.theme, BotsFolderStrings.homeScreen, chatSettings.botsFolderStoreMode))
+    entries.append(.botsFolderStoreModeInfo(presentationData.theme, BotsFolderStrings.homeScreenInfo))
     let iphoneFolders = UserDefaults.standard.object(forKey: "botsFolderStore.iphoneFolders") == nil ? true : UserDefaults.standard.bool(forKey: "botsFolderStore.iphoneFolders")
-    entries.append(.botsFolderIphoneFolders(presentationData.theme, "iPhone-style groups", iphoneFolders))
-    entries.append(.botsFolderIphoneFoldersInfo(presentationData.theme, "Open a group by expanding it from its icon. Turn off to open the group without that motion."))
+    entries.append(.botsFolderIphoneFolders(presentationData.theme, BotsFolderStrings.iphoneGroups, iphoneFolders))
+    entries.append(.botsFolderIphoneFoldersInfo(presentationData.theme, BotsFolderStrings.iphoneGroupsInfo))
     let wallpaperEnabled = UserDefaults.standard.object(forKey: "botsFolderStore.wallpaperEnabled") == nil ? true : UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperEnabled")
-    entries.append(.botsFolderWallpaper(presentationData.theme, "Обои папок", wallpaperEnabled))
-    entries.append(.botsFolderWallpaperInfo(presentationData.theme, "Свои обои за списком папок и рабочим столом Mini App, отдельно от фона чата."))
-    entries.append(.botsFolderWallpaperBlur(presentationData.theme, "Размытие обоев папок", UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperBlur")))
-    entries.append(.botsFolderWallpaperBlurInfo(presentationData.theme, "Как у обоев чата: размытие и движение выбираются при установке фона."))
+    entries.append(.botsFolderWallpaper(presentationData.theme, BotsFolderStrings.folderWallpaper, wallpaperEnabled))
+    entries.append(.botsFolderWallpaperInfo(presentationData.theme, BotsFolderStrings.folderWallpaperInfo))
+    entries.append(.botsFolderWallpaperBlur(presentationData.theme, BotsFolderStrings.folderWallpaperBlur, UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperBlur")))
+    entries.append(.botsFolderWallpaperBlurInfo(presentationData.theme, BotsFolderStrings.folderWallpaperBlurInfo))
     let blur = UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperBlur")
     let motion = UserDefaults.standard.bool(forKey: "botsFolderStore.wallpaperMotion")
     let wallpaperLabel: String
     if blur && motion {
-        wallpaperLabel = "Размытие и движение"
+        wallpaperLabel = BotsFolderStrings.blurAndMotion
     } else if blur {
-        wallpaperLabel = "Размытие"
+        wallpaperLabel = BotsFolderStrings.blur
     } else if motion {
-        wallpaperLabel = "Движение"
+        wallpaperLabel = BotsFolderStrings.motion
     } else {
         wallpaperLabel = ""
     }
-    entries.append(.botsFolderWallpaperPick(presentationData.theme, "Выбрать обои папок", wallpaperLabel))
+    entries.append(.botsFolderWallpaperPick(presentationData.theme, BotsFolderStrings.chooseFolderWallpaper, wallpaperLabel))
     
     return entries
 }
@@ -1928,7 +1929,7 @@ private final class BotsWallpaperPreviewController: UIViewController {
         self.view.addSubview(self.toneView)
 
         let title = UILabel()
-        title.text = "Светлее или темнее"
+        title.text = BotsFolderStrings.lighterOrDarker
         title.textColor = .white
         title.font = .systemFont(ofSize: 17, weight: .semibold)
         title.tag = 11
@@ -1941,7 +1942,7 @@ private final class BotsWallpaperPreviewController: UIViewController {
         self.view.addSubview(self.slider)
 
         let blurLabel = UILabel()
-        blurLabel.text = "Размытие"
+        blurLabel.text = BotsFolderStrings.blur
         blurLabel.textColor = .white
         blurLabel.tag = 12
         self.view.addSubview(blurLabel)
@@ -1949,7 +1950,7 @@ private final class BotsWallpaperPreviewController: UIViewController {
         self.view.addSubview(self.blurSwitch)
 
         let motionLabel = UILabel()
-        motionLabel.text = "Движение"
+        motionLabel.text = BotsFolderStrings.motion
         motionLabel.textColor = .white
         motionLabel.tag = 13
         self.view.addSubview(motionLabel)
@@ -1957,13 +1958,13 @@ private final class BotsWallpaperPreviewController: UIViewController {
         self.view.addSubview(self.motionSwitch)
 
         let cancel = UIButton(type: .system)
-        cancel.setTitle("Отмена", for: .normal)
+        cancel.setTitle(BotsFolderStrings.cancel, for: .normal)
         cancel.tag = 14
         cancel.addTarget(self, action: #selector(self.cancelPressed), for: .touchUpInside)
         self.view.addSubview(cancel)
 
         let save = UIButton(type: .system)
-        save.setTitle("Установить обои", for: .normal)
+        save.setTitle(BotsFolderStrings.setWallpaper, for: .normal)
         save.tag = 15
         save.addTarget(self, action: #selector(self.savePressed), for: .touchUpInside)
         self.view.addSubview(save)

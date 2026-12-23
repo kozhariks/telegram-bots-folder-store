@@ -4771,13 +4771,26 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     
     public private(set) var isSearchActive: Bool = false
     private var botsAppSearch = false
+    private var botsHomeEditing = false
 
-    func botsHomeEditingChanged(_ editing: Bool) {
+    public func botsHomeIsEditing() -> Bool {
+        return self.botsHomeEditing && self.botsHomeIsVisible()
+    }
+
+    public func botsHomeEditingChanged(_ editing: Bool) {
+        self.botsHomeEditing = editing
         if editing && self.botsAppSearch {
             self.botsAppSearch = false
             self.chatListDisplayNode.currentBotsStore?.setAppSearch("", active: false)
         }
         self.updateBotsHomeChrome()
+        if let layout = self.validLayout {
+            self.updateLayout(layout: layout, transition: .animated(duration: 0.2, curve: .easeInOut))
+        }
+    }
+
+    func openBotsChatSettings() {
+        BotsFolderStoreHelper.presentChatSettings?(self.context, self)
     }
 
     private func updateBotsHomeChrome() {
@@ -7454,8 +7467,17 @@ private final class ChatListLocationContext {
 
                 if self.parentController?.botsHomeIsVisible() == true {
                     self.leftButton = nil
-                    self.rightButton = nil
                     self.storyButton = nil
+                    if self.parentController?.botsHomeIsEditing() == true {
+                        self.rightButton = NavigationBarComponent.Button(id: "bots-settings",
+                            content: .text(title: BotsFolderStrings.settings, isBold: true),
+                            action: { [weak self] _ in
+                                self?.parentController?.openBotsChatSettings()
+                            }
+                        )
+                    } else {
+                        self.rightButton = nil
+                    }
                 }
             } else {
                 let parentController = self.parentController

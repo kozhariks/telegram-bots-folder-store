@@ -1,0 +1,203 @@
+package org.telegram.ui.Components;
+
+import org.telegram.messenger.LocaleController;
+
+import java.util.Locale;
+
+/**
+ * Strings added by the Mini App home screen.
+ * Follows the Telegram language: Russian or English.
+ */
+public final class BotsFolderStrings {
+
+    private BotsFolderStrings() {
+    }
+
+    public static boolean russian() {
+        try {
+            Locale locale = LocaleController.getInstance().getCurrentLocale();
+            if (locale != null && locale.getLanguage() != null) {
+                return locale.getLanguage().toLowerCase(Locale.ROOT).startsWith("ru");
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    public static String t(String english, String russian) {
+        return russian() ? russian : english;
+    }
+
+    public static String settings() {
+        return t("Settings", "Настройки");
+    }
+
+    public static String done() {
+        return t("Done", "Готово");
+    }
+
+    public static String searchApps() {
+        return t("Search apps", "Поиск приложений");
+    }
+
+    public static String dockHint() {
+        return t("Drag an app to the bottom bar", "Перетащите приложение в нижнюю панель");
+    }
+
+    public static String myApps() {
+        return t("My apps", "Мои приложения");
+    }
+
+    public static String inStore() {
+        return t("In the store", "В магазине");
+    }
+
+    public static String typeAppName() {
+        return t("Enter an app name", "Введите название приложения");
+    }
+
+    public static String nothingFound() {
+        return t("Nothing found", "Ничего не найдено");
+    }
+
+    public static String emptyHome() {
+        return t("No apps yet\nOpen a Mini App once — it will appear here", "Пока нет приложений\nОткройте Mini App один раз — оно появится здесь");
+    }
+
+    public static String emptyGroup() {
+        return t("This group has no apps yet", "В этой группе пока нет приложений");
+    }
+
+    public static String deleteAndBlock() {
+        return t("Delete and Block", "Удалить и заблокировать");
+    }
+
+    public static String cancel() {
+        return t("Cancel", "Отмена");
+    }
+
+    public static String deleteFolder() {
+        return t("Delete Folder", "Удалить папку");
+    }
+
+    public static String editGroup() {
+        return t("Edit Group", "Изменить группу");
+    }
+
+    public static String size() {
+        return t("Size", "Размер");
+    }
+
+    public static String form() {
+        return t("Shape", "Форма");
+    }
+
+    public static String sizeRegular() {
+        return t("Regular", "Обычный");
+    }
+
+    public static String sizeLarge() {
+        return t("Large", "Увеличенный");
+    }
+
+    public static String formSquare() {
+        return t("Square", "Квадрат");
+    }
+
+    public static String formPlate() {
+        return t("Plate", "Плашка");
+    }
+
+    public static String folder() {
+        return t("Folder", "Папка");
+    }
+
+    public static String other() {
+        return t("Other", "Другое");
+    }
+
+    public static String homeScreen() {
+        return t("Mini App home screen", "Главный экран Mini App");
+    }
+
+    public static String homeScreenInfo() {
+        return t("Show bots folder as a home screen. Tap opens the Mini App, long-press opens the chat.", "Показывать папку ботов как главный экран. Нажатие открывает Mini App, долгое нажатие — чат.");
+    }
+
+    public static String homeScreenOn() {
+        return t("Mini App home screen: On", "Главный экран Mini App: вкл.");
+    }
+
+    public static String homeScreenOff() {
+        return t("Mini App home screen: Off", "Главный экран Mini App: выкл.");
+    }
+
+    public static String iphoneGroups() {
+        return t("iPhone-style groups", "Группы как на iPhone");
+    }
+
+    public static String iphoneGroupsInfo() {
+        return t("Open a group by expanding it from its icon.", "Открывать группу, раскрывая её из иконки.");
+    }
+
+    public static String folderWallpaper() {
+        return t("Folder wallpaper", "Обои папок");
+    }
+
+    public static String folderWallpaperInfo() {
+        return t("Your own wallpaper behind the folder list and the Mini App home screen, separate from the chat background.", "Свои обои за списком папок и рабочим столом Mini App, отдельно от фона чата.");
+    }
+
+    public static String folderWallpaperBlur() {
+        return t("Folder wallpaper blur", "Размытие обоев папок");
+    }
+
+    public static String folderWallpaperBlurInfo() {
+        return t("Same as chat wallpaper: blur and motion are chosen when the background is set.", "Как у обоев чата: размытие и движение выбираются при установке фона.");
+    }
+
+    public static String chooseFolderWallpaper() {
+        return t("Choose folder wallpaper", "Выбрать обои папок");
+    }
+
+    public static String blurAndMotion() {
+        return t("Blur and motion", "Размытие и движение");
+    }
+
+    public static String blur() {
+        return t("Blur", "Размытие");
+    }
+
+    public static String motion() {
+        return t("Motion", "Движение");
+    }
+
+    public static String lighterOrDarker() {
+        return t("Lighter or darker", "Светлее или темнее");
+    }
+
+    public static String groupTitle(String id) {
+        if ("shopping".equals(id)) {
+            return t("Shopping", "Покупки");
+        }
+        if ("games".equals(id)) {
+            return t("Games", "Игры");
+        }
+        if ("finance".equals(id)) {
+            return t("Finance", "Финансы");
+        }
+        if ("services".equals(id)) {
+            return t("Services", "Сервисы");
+        }
+        if ("media".equals(id)) {
+            return t("Media", "Медиа");
+        }
+        if ("utilities".equals(id)) {
+            return t("Utilities", "Утилиты");
+        }
+        if ("other".equals(id)) {
+            return other();
+        }
+        return folder();
+    }
+}

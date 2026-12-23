@@ -26,7 +26,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 | Platform | File | Release |
 |---|---|---|
 | **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.20/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.20](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.20) |
-| **iOS** | [Telegram-bots-folder.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.1.0-ios-72/Telegram-bots-folder.ipa) *(13.2 debug_arm64, fake-codesigned, 624 MB)* | [v0.1.0-ios-72](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.1.0-ios-72) |
+| **iOS** | [Telegram-bots-folder.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.1.0-ios-77/Telegram-bots-folder.ipa) *(13.2 release_arm64, fake-codesigned, 78 MB)* | [v0.1.0-ios-77](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.1.0-ios-77) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  
 
@@ -80,7 +80,7 @@ git apply /path/to/this-repo/ios/Integration/telegram-ios.patch
 
 Build as usual (`build-system/Make/Make.py` or the generated Xcode project). Use your own `api_id` / `api_hash` from [my.telegram.org](https://my.telegram.org/apps) in the build configuration JSON — do not commit secrets.
 
-CI produces an unsigned **debug** IPA on Xcode 26.6 (`debug_arm64`); tip release opts need Xcode 27.1.
+CI produces an unsigned **release** IPA on Xcode 27.1 (`release_arm64`).
 
 ## Android
 

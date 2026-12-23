@@ -267,7 +267,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
         var contentInsets = insets
         contentInsets.top = self.searchField.frame.maxY + 8
-        contentInsets.bottom = dockHeight + dockBottom + 16
+        contentInsets.bottom = dockHeight + dockBottom + (self.editingLayout ? 36 : 16)
         self.scrollView.frame = CGRect(origin: .zero, size: size)
         self.scrollView.contentInset = contentInsets
         self.scrollView.scrollIndicatorInsets = contentInsets
@@ -1384,7 +1384,7 @@ private final class BotsFolderPlateView: UIView {
         self.shape = shape
         self.form = form
         self.titleLabel.text = title
-        self.titleLabel.textColor = presentationData.theme.list.itemPrimaryTextColor
+        applyBotsHomeTitleStyle(self.titleLabel, presentationData: presentationData)
         self.badge.isHidden = unread <= 0
         self.badge.text = unread > 99 ? "99+" : "\(unread)"
         self.minus.isHidden = !editing
@@ -1527,7 +1527,7 @@ private final class BotsFolderIconView: UIView {
         self.showTitle = showTitle
         self.unread = unread
         self.title.text = peer.compactDisplayTitle
-        self.title.textColor = presentationData.theme.list.itemPrimaryTextColor
+        applyBotsHomeTitleStyle(self.title, presentationData: presentationData)
         self.title.isHidden = !showTitle
         self.badge.isHidden = unread <= 0
         self.badge.text = unread > 99 ? "99+" : "\(unread)"
@@ -1576,7 +1576,7 @@ private final class BotsFolderSearchRow: UIView {
         self.avatar.frame = CGRect(x: 4, y: 6, width: 40, height: 40)
         self.avatar.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: 40, height: 40))
         self.title.text = peer.compactDisplayTitle
-        self.title.textColor = presentationData.theme.list.itemPrimaryTextColor
+        applyBotsHomeTitleStyle(self.title, presentationData: presentationData)
         self.title.frame = CGRect(x: 54, y: 0, width: self.bounds.width - 62, height: self.bounds.height)
     }
 }
@@ -1739,5 +1739,19 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
         textField.resignFirstResponder()
         self.refreshPreview()
         return true
+    }
+}
+
+private func applyBotsHomeTitleStyle(_ label: UILabel, presentationData: PresentationData) {
+    if BotsFolderStoreHelper.isWallpaperActive() {
+        label.textColor = .white
+        label.layer.shadowColor = UIColor.black.cgColor
+        label.layer.shadowOpacity = 0.8
+        label.layer.shadowRadius = 2
+        label.layer.shadowOffset = CGSize(width: 0, height: 1)
+        label.layer.masksToBounds = false
+    } else {
+        label.textColor = presentationData.theme.list.itemPrimaryTextColor
+        label.layer.shadowOpacity = 0
     }
 }

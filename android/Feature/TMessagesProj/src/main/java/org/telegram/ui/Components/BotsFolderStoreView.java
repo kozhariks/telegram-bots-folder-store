@@ -343,6 +343,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         dockHintView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         dockHintView.setGravity(Gravity.CENTER);
         dockHintView.setTextColor(0xEEFFFFFF);
+        dockHintView.setShadowLayer(AndroidUtilities.dp(3), 0, AndroidUtilities.dp(1), 0xCC000000);
         dockHintView.setVisibility(GONE);
         addView(dockHintView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 16, 0, 16, 130));
 
@@ -386,7 +387,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         int right = AndroidUtilities.dp(12);
         int gridTop = chromeTopPadding + AndroidUtilities.dp(8);
         int dockBottom = chromeBottomPadding + AndroidUtilities.dp(12);
-        int gridBottom = dockBottom + AndroidUtilities.dp(124);
+        int gridBottom = dockBottom + AndroidUtilities.dp(editingLayout ? 148 : 124);
         if (dockView.getLayoutParams() instanceof LayoutParams) {
             LayoutParams dockLp = (LayoutParams) dockView.getLayoutParams();
             if (dockLp.bottomMargin != dockBottom || dockLp.leftMargin != left || dockLp.rightMargin != right) {
@@ -470,6 +471,16 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return;
         }
         ((GridLayoutManager) gridView.getLayoutManager()).scrollToPositionWithOffset(0, scrollYOffset);
+    }
+
+    private void applyHomeLabel(TextView view) {
+        if (BotsFolderViewHelper.isHomeWallpaperActive()) {
+            view.setTextColor(0xFFFFFFFF);
+            view.setShadowLayer(AndroidUtilities.dp(3), 0, AndroidUtilities.dp(1), 0xCC000000);
+        } else {
+            view.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            view.setShadowLayer(0, 0, 0, 0);
+        }
     }
 
     public void updateColors() {
@@ -705,6 +716,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             doneView.setVisibility(editingLayout ? VISIBLE : GONE);
         }
         layoutDock();
+        syncListPaddings(chromeTopPadding, chromeBottomPadding);
         if (gridPlaceholder != null) {
             gridPlaceholder.setVisibility(editingLayout ? VISIBLE : GONE);
             gridPlaceholder.invalidate();
@@ -2817,13 +2829,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
 
         private void drawSlot(Canvas canvas, RectF slot, float radius, boolean hot) {
-            if (hot) {
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(0x33FFFFFF);
-                canvas.drawRoundRect(slot, radius, radius, paint);
-            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(hot ? 0x3DFFFFFF : 0x1AFFFFFF);
+            canvas.drawRoundRect(slot, radius, radius, paint);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(hot ? 0xEEFFFFFF : 0x66FFFFFF);
+            paint.setColor(hot ? 0xEEFFFFFF : 0x88FFFFFF);
             canvas.drawRoundRect(slot, radius, radius, paint);
         }
     }
@@ -3019,7 +3029,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
 
         void applyTheme() {
-            nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            applyHomeLabel(nameView);
             int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             boolean dark = Color.red(text) + Color.green(text) + Color.blue(text) > 380;
             platePaint.setColor(dark ? 0x33FFFFFF : 0x14000000);
@@ -3279,7 +3289,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
 
         void applyTheme() {
-            nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            applyHomeLabel(nameView);
             badgePaint.setColor(Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider));
             badgeTextPaint.setColor(Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider));
             invalidate();

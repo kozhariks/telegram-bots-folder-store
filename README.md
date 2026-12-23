@@ -1,5 +1,7 @@
 # Bots Folder Store — Mini App home screen for a bots-only folder
 
+Разработка [TEZAM.by](https://tezam.by)
+
 A bots-only chat folder can show a **home screen of Mini Apps**.
 
 * **Tap** an icon → open the Mini App  
@@ -113,3 +115,5 @@ Build as usual (Gradle). Set your own `APP_ID` / `APP_HASH` in `BuildVars` local
 
 Working code + a video of the feature in action → [@designers](https://t.me/designers).  
 Requirements: https://t.me/designers/266
+
+Разработка [TEZAM.by](https://tezam.by)

@@ -1357,7 +1357,7 @@ index 1184c8b74..086f440ed 100644
 +        }
 +        folderWallpaperTonePanel = new FrameLayout(bottomOverlayChat.getContext());
 +        TextView title = new TextView(bottomOverlayChat.getContext());
-+        title.setText(BotsFolderStrings.lighterOrDarker());
++        title.setText(org.telegram.ui.Components.BotsFolderStrings.lighterOrDarker());
 +        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
 +        title.setTypeface(AndroidUtilities.bold());
 +        title.setTextColor(0xFFFFFFFF);

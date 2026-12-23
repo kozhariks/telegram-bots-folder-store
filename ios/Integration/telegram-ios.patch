@@ -491,3 +491,39 @@ index a6cfee2e81..5991462615 100644
      }
  }
  
+diff --git a/submodules/TelegramUI/Sources/AppDelegate.swift b/submodules/TelegramUI/Sources/AppDelegate.swift
+--- a/submodules/TelegramUI/Sources/AppDelegate.swift
++++ b/submodules/TelegramUI/Sources/AppDelegate.swift
+@@ -175,6 +175,23 @@
+     return NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0] + "/legacy"
+ }
+ 
++/// Sideload resigning often strips App Groups. Telegram otherwise stops on a black screen / "Error 2".
++private func telegramContainerUrl(appGroupName: String) -> URL? {
++    if let groupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName) {
++        return groupUrl
++    }
++    guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
++        return nil
++    }
++    let fallback = documents.appendingPathComponent("telegram-data", isDirectory: true)
++    do {
++        try FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
++        return fallback
++    } catch {
++        return nil
++    }
++}
++
+ protocol SupportedStartCallIntent {
+     @available(iOS 10.0, *)
+     var contacts: [INPerson]? { get }
+@@ -568,7 +585,7 @@
+         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
+             BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
+         })
+-        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
++        let maybeAppGroupUrl = telegramContainerUrl(appGroupName: appGroupName)
+         
+         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
+         self.buildConfig = buildConfig

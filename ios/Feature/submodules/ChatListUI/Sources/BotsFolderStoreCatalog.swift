@@ -1,5 +1,6 @@
 import Foundation
 import TelegramCore
+import TelegramUIPreferences
 
 /// Groups Mini Apps by purpose and stores the user's dock and group edits.
 enum BotsFolderStoreCatalog {
@@ -82,7 +83,7 @@ enum BotsFolderStoreCatalog {
     }
 
     static func groups(in state: State) -> [Group] {
-        var result = builtIn.filter { !state.hiddenGroups.contains($0.id) }
+        var result = builtIn.filter { !state.hiddenGroups.contains($0.id) }.map { Group(id: $0.id, title: BotsFolderStrings.groupTitle($0.id), custom: false) }
         for custom in state.customGroups where !state.hiddenGroups.contains(custom.id) {
             result.append(Group(id: custom.id, title: custom.title, custom: true))
         }
@@ -140,7 +141,7 @@ enum BotsFolderStoreCatalog {
         if let custom = state.titles[groupId], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return custom
         }
-        return groups(in: state).first(where: { $0.id == groupId })?.title ?? "Other"
+        return groups(in: state).first(where: { $0.id == groupId })?.title ?? BotsFolderStrings.other
     }
 
     static func setTitle(_ groupId: String, title: String, state: inout State) {

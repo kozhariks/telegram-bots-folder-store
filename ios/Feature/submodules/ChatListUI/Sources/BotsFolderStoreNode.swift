@@ -8,6 +8,7 @@ import TelegramPresentationData
 import AccountContext
 import AvatarNode
 import LocalizedPeerData
+import TelegramUIPreferences
 
 /// Mini App home screen for a bots-only folder.
 /// Tap opens the Mini App. Long-press on an icon opens the chat.
@@ -44,6 +45,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     public var openBotChat: ((EnginePeer) -> Void)?
     public var openBotApp: ((EnginePeer) -> Void)?
     public var onEditingChanged: ((Bool) -> Void)?
+    public var openChatSettings: (() -> Void)?
+    /// Used when the host screen has no navigation button of its own.
+    public var showsInlineSettings = false
 
     private let wallpaperView = UIImageView()
     private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
@@ -52,6 +56,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private let emptyLabel = ImmediateTextNode()
     private let searchField = UITextField()
     private let doneButton = UIButton(type: .system)
+    private let settingsButton = UIButton(type: .system)
     private let dockHint = UILabel()
     private let dock = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
     private let scrollView = UIScrollView()
@@ -117,6 +122,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     public init(context: AccountContext, presentationData: PresentationData) {
         self.context = context
         self.presentationData = presentationData
+        BotsFolderStrings.update(languageCode: presentationData.strings.primaryComponent.languageCode)
         self.state = BotsFolderStoreCatalog.load(accountId: context.account.peerId.toInt64())
         super.init()
         self.setViewBlock({ UITracingLayerView() })
@@ -156,7 +162,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.scrollView.addSubview(self.contentView)
         self.view.addSubview(self.scrollView)
 
-        self.searchField.placeholder = "Поиск"
+        self.searchField.placeholder = BotsFolderStrings.search
         self.searchField.borderStyle = .none
         self.searchField.backgroundColor = UIColor.white.withAlphaComponent(0.22)
         self.searchField.layer.cornerRadius = 12
@@ -179,14 +185,14 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             self.dockIcons.append(icon)
         }
 
-        self.dockHint.text = "Перетащите приложение в нижнюю панель"
+        self.dockHint.text = BotsFolderStrings.dockHint
         self.dockHint.font = UIFont.systemFont(ofSize: 12)
         self.dockHint.textAlignment = .center
         self.dockHint.textColor = UIColor.white.withAlphaComponent(0.92)
         self.dockHint.isHidden = true
         self.view.addSubview(self.dockHint)
 
-        self.doneButton.setTitle("Готово", for: .normal)
+        self.doneButton.setTitle(BotsFolderStrings.done, for: .normal)
         self.doneButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
         self.doneButton.setTitleColor(.white, for: .normal)
         self.doneButton.backgroundColor = UIColor(red: 0.16, green: 0.62, blue: 1, alpha: 1)
@@ -194,6 +200,13 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.doneButton.addTarget(self, action: #selector(self.finishEditing), for: .touchUpInside)
         self.doneButton.isHidden = true
         self.view.addSubview(self.doneButton)
+
+        self.settingsButton.setTitle(BotsFolderStrings.settings, for: .normal)
+        self.settingsButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        self.settingsButton.setTitleColor(.white, for: .normal)
+        self.settingsButton.addTarget(self, action: #selector(self.openSettingsFromEdit), for: .touchUpInside)
+        self.settingsButton.isHidden = true
+        self.view.addSubview(self.settingsButton)
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(self.handleTap(_:)))
         tap.delegate = self
@@ -214,6 +227,11 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
     public func updatePresentationData(_ presentationData: PresentationData) {
         self.presentationData = presentationData
+        BotsFolderStrings.update(languageCode: presentationData.strings.primaryComponent.languageCode)
+        self.searchField.placeholder = BotsFolderStrings.search
+        self.dockHint.text = BotsFolderStrings.dockHint
+        self.doneButton.setTitle(BotsFolderStrings.done, for: .normal)
+        self.settingsButton.setTitle(BotsFolderStrings.settings, for: .normal)
         self.updateEmptyText()
         self.searchField.textColor = presentationData.theme.list.itemPrimaryTextColor
         if let (size, insets) = self.validLayout {
@@ -233,6 +251,10 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.doneButton.sizeToFit()
         let doneWidth = max(76, self.doneButton.bounds.width)
         self.doneButton.frame = CGRect(x: size.width - doneWidth - 12, y: searchTop + 2, width: doneWidth, height: 32)
+        self.settingsButton.sizeToFit()
+        let settingsWidth = max(72, self.settingsButton.bounds.width + 8)
+        self.settingsButton.frame = CGRect(x: size.width - settingsWidth - 12, y: insets.top - 36, width: settingsWidth, height: 32)
+        self.settingsButton.isHidden = !(self.editingLayout && self.showsInlineSettings)
         if self.editingLayout {
             self.searchField.frame.size.width = max(80, size.width - doneWidth - 36)
         }
@@ -624,6 +646,10 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
     @objc private func finishEditing() {
         self.setEditing(false)
+    }
+
+    @objc private func openSettingsFromEdit() {
+        self.openChatSettings?()
     }
 
     private func setEditing(_ editing: Bool) {
@@ -1034,9 +1060,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func confirmDeleteApp(_ peer: EnginePeer) {
-        let alert = UIAlertController(title: "Удалить и заблокировать", message: peer.compactDisplayTitle, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Удалить и заблокировать", style: .destructive, handler: { [weak self] _ in
+        let alert = UIAlertController(title: BotsFolderStrings.deleteAndBlock, message: peer.compactDisplayTitle, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: BotsFolderStrings.cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: BotsFolderStrings.deleteAndBlock, style: .destructive, handler: { [weak self] _ in
             guard let self else { return }
             let key = BotsFolderStoreCatalog.peerKey(peer.id)
             BotsFolderStoreCatalog.hideApp(key, state: &self.state)
@@ -1053,9 +1079,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func confirmDeleteGroup(_ groupId: String) {
-        let alert = UIAlertController(title: "Удалить папку", message: BotsFolderStoreCatalog.title(for: groupId, state: self.state), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Удалить папку", style: .destructive, handler: { [weak self] _ in
+        let alert = UIAlertController(title: BotsFolderStrings.deleteFolder, message: BotsFolderStoreCatalog.title(for: groupId, state: self.state), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: BotsFolderStrings.cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: BotsFolderStrings.deleteFolder, style: .destructive, handler: { [weak self] _ in
             guard let self else { return }
             for item in self.members(of: groupId) {
                 self.state.overrides[item.key] = BotsFolderStoreCatalog.home
@@ -1237,8 +1263,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         let needle = self.searchQuery.lowercased()
         let mine = self.visibleItems().filter { $0.peer.compactDisplayTitle.lowercased().contains(needle) }
         var y: CGFloat = 8
-        y = self.addSearchSection(title: "Мои приложения", peers: mine.map(\.peer), y: y)
-        y = self.addSearchSection(title: "В магазине", peers: self.storeResults, y: y)
+        y = self.addSearchSection(title: BotsFolderStrings.myApps, peers: mine.map(\.peer), y: y)
+        y = self.addSearchSection(title: BotsFolderStrings.inStore, peers: self.storeResults, y: y)
         self.contentView.frame = CGRect(x: 0, y: 0, width: self.scrollView.bounds.width, height: y + 12)
         self.scrollView.contentSize = self.contentView.bounds.size
     }
@@ -1307,7 +1333,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func updateEmptyText() {
-        self.emptyLabel.attributedText = NSAttributedString(string: "No apps yet\nOpen a Mini App once — it will appear here", font: Font.regular(15), textColor: self.presentationData.theme.list.itemSecondaryTextColor, paragraphAlignment: .center)
+        self.emptyLabel.attributedText = NSAttributedString(string: BotsFolderStrings.emptyHome, font: Font.regular(15), textColor: self.presentationData.theme.list.itemSecondaryTextColor, paragraphAlignment: .center)
     }
 }
 
@@ -1585,7 +1611,7 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
         self.nameField.delegate = self
         self.card.addSubview(self.nameField)
         self.card.addSubview(self.preview)
-        self.deleteButton.setTitle("Удалить папку", for: .normal)
+        self.deleteButton.setTitle(BotsFolderStrings.deleteFolder, for: .normal)
         self.deleteButton.setTitleColor(.systemRed, for: .normal)
         self.deleteButton.addTarget(self, action: #selector(self.deleteFolder), for: .touchUpInside)
         self.card.addSubview(self.deleteButton)
@@ -1637,7 +1663,7 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
         self.formButtons.forEach { $0.removeFromSuperview() }
         self.shapeButtons.removeAll()
         self.formButtons.removeAll()
-        let shapes = [("compact", "Обычный"), ("large", "Увеличенный"), ("xxl", "XXL")]
+        let shapes = [("compact", BotsFolderStrings.sizeRegular), ("large", BotsFolderStrings.sizeLarge), ("xxl", "XXL")]
         for (id, title) in shapes {
             let button = UIButton(type: .system)
             button.setTitle(title, for: .normal)
@@ -1646,7 +1672,7 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
             self.card.addSubview(button)
             self.shapeButtons.append(button)
         }
-        let forms = [("square", "Квадрат"), ("stack", "Плашка")]
+        let forms = [("square", BotsFolderStrings.formSquare), ("stack", BotsFolderStrings.formPlate)]
         for (id, title) in forms {
             let button = UIButton(type: .system)
             button.setTitle(title, for: .normal)
@@ -1669,7 +1695,7 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
         self.card.viewWithTag(92)?.removeFromSuperview()
         self.card.addSubview(done)
         let title = UILabel()
-        title.text = "Изменить группу"
+        title.text = BotsFolderStrings.editGroup
         title.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         title.textAlignment = .center
         title.tag = 93

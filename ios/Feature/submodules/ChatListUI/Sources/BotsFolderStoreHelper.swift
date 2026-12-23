@@ -2,6 +2,8 @@ import Foundation
 import UIKit
 import TelegramCore
 import TelegramUIPreferences
+import AccountContext
+import Display
 
 /// Helpers for List / Store display mode inside a Bots chat folder.
 /// Parity with Android `BotsFolderViewHelper` and Desktop `bots_folder_store`.
@@ -27,6 +29,9 @@ public enum BotsFolderStoreHelper {
 
     /// Home-screen edit mode. Folder swipes stay off until editing ends.
     public static var blocksFolderSwipe = false
+
+    /// Set by the app so the chat list can open Chat Settings without importing SettingsUI.
+    public static var presentChatSettings: ((AccountContext, ViewController) -> Void)?
 
     public static let wallpaperEnabledKey = "botsFolderStore.wallpaperEnabled"
     public static let wallpaperBlurKey = "botsFolderStore.wallpaperBlur"

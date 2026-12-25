@@ -46,6 +46,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     public var openBotApp: ((EnginePeer) -> Void)?
     public var onEditingChanged: ((Bool) -> Void)?
     public var openChatSettings: (() -> Void)?
+    public var openWallpaper: (() -> Void)?
     /// Used when the host screen has no navigation button of its own.
     public var showsInlineSettings = false
 
@@ -57,6 +58,12 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private let searchField = UITextField()
     private let doneButton = UIButton(type: .system)
     private let settingsButton = UIButton(type: .system)
+    private let editBar = UIView()
+    private let wallpaperButton = UIButton(type: .system)
+    private let effectsButton = UIButton(type: .system)
+    private let barSettingsButton = UIButton(type: .system)
+    private var effectsSheet: UIView?
+    private var wallpaperPickSession: BotsHomeWallpaperPickSession?
     private let dockHint = UILabel()
     private let dock = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
     private let scrollView = UIScrollView()
@@ -113,6 +120,11 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private var pressStartedEditing = false
     private var dragKey: String?
     private var dragGhost: BotsFolderIconView?
+    private var dragStart = CGPoint.zero
+    private var dragMoved = false
+    private var dragFromEdit = false
+    private var originCellIndex: Int?
+    private var dragHighlightIndex: Int?
     private var dockInsertIndex = -1
     private var settleKey: String?
     private var settleGroupId: String?
@@ -212,6 +224,15 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.settingsButton.isHidden = true
         self.view.addSubview(self.settingsButton)
 
+        self.editBar.isHidden = true
+        self.view.addSubview(self.editBar)
+        self.configureBarButton(self.wallpaperButton, title: BotsFolderStrings.wallpaper, action: #selector(self.openWallpaperFromEdit))
+        self.configureBarButton(self.effectsButton, title: BotsFolderStrings.effects, action: #selector(self.openEffectsFromEdit))
+        self.configureBarButton(self.barSettingsButton, title: BotsFolderStrings.settings, action: #selector(self.openSettingsFromEdit))
+        self.editBar.addSubview(self.wallpaperButton)
+        self.editBar.addSubview(self.effectsButton)
+        self.editBar.addSubview(self.barSettingsButton)
+
         let tap = UITapGestureRecognizer(target: self, action: #selector(self.handleTap(_:)))
         tap.delegate = self
         self.view.addGestureRecognizer(tap)
@@ -258,7 +279,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.settingsButton.sizeToFit()
         let settingsWidth = max(72, self.settingsButton.bounds.width + 8)
         self.settingsButton.frame = CGRect(x: size.width - settingsWidth - 12, y: insets.top - 36, width: settingsWidth, height: 32)
-        self.settingsButton.isHidden = !(self.editingLayout && self.showsInlineSettings)
+        self.settingsButton.isHidden = true
         if self.editingLayout {
             self.searchField.frame.size.width = max(80, size.width - doneWidth - 36)
         }
@@ -267,6 +288,12 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         let dockBottom = insets.bottom + 10
         let dockFrame = CGRect(x: 12, y: size.height - dockBottom - dockHeight, width: size.width - 24, height: dockHeight)
         transition.updateFrame(view: self.dock, frame: dockFrame)
+        self.editBar.frame = dockFrame
+        let barWidth = floor((dockFrame.width - 16) / 3)
+        self.wallpaperButton.frame = CGRect(x: 4, y: 16, width: barWidth, height: 56)
+        self.effectsButton.frame = CGRect(x: 8 + barWidth, y: 16, width: barWidth, height: 56)
+        self.barSettingsButton.frame = CGRect(x: 12 + barWidth * 2, y: 16, width: barWidth, height: 56)
+        self.editBar.isHidden = !self.editingLayout
         self.dockHint.frame = CGRect(x: 16, y: dockFrame.minY - 22, width: size.width - 32, height: 18)
 
         var contentInsets = insets
@@ -576,17 +603,14 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private func view(for cell: Cell) -> UIView? {
         switch cell.kind {
         case .spacer, .hold:
-            if self.editingLayout, case .spacer = cell.kind {
-                let slot = UIView(frame: CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height))
-                let plate = UIView(frame: CGRect(x: floor((cell.frame.width - 60) / 2), y: 6, width: 60, height: 60))
-                plate.backgroundColor = UIColor.white.withAlphaComponent(0.16)
-                plate.layer.cornerRadius = 16
-                slot.addSubview(plate)
-                slot.isUserInteractionEnabled = false
-                return slot
+            if (self.editingLayout || self.dragKey != nil), case .spacer = cell.kind {
+                return self.slotView(for: cell, hot: self.isHotCell(cell))
             }
             return nil
         case let .app(key):
+            if key == self.dragKey {
+                return self.slotView(for: cell, hot: true)
+            }
             guard let item = self.item(for: key) else { return nil }
             let icon = BotsFolderIconView()
             icon.frame = CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height)
@@ -641,7 +665,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                 icon.isHidden = true
             }
         }
-        self.dock.isHidden = self.visibleItems().isEmpty || self.hostSearchActive || !self.searchQuery.isEmpty || (keys.isEmpty && !self.editingLayout && self.dockInsertIndex < 0)
+        self.dock.isHidden = self.editingLayout || self.visibleItems().isEmpty || self.hostSearchActive || !self.searchQuery.isEmpty || (keys.isEmpty && self.dragKey == nil && self.dockInsertIndex < 0)
+        self.editBar.isHidden = !self.editingLayout
     }
 
     private func applyJiggle() {
@@ -664,6 +689,134 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.openChatSettings?()
     }
 
+    @objc private func openWallpaperFromEdit() {
+        if let openWallpaper = self.openWallpaper {
+            openWallpaper()
+        } else {
+            self.pickWallpaper()
+        }
+    }
+
+    public func pickWallpaper() {
+        guard let host = self.hostController() else { return }
+        let session = BotsHomeWallpaperPickSession(node: self)
+        self.wallpaperPickSession = session
+        session.start(from: host)
+    }
+
+    @objc private func openEffectsFromEdit() {
+        self.showEffectsSheet()
+    }
+
+    private func configureBarButton(_ button: UIButton, title: String, action: Selector) {
+        button.setTitle(title, for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        button.setTitleColor(.white, for: .normal)
+        button.backgroundColor = UIColor(white: 0.11, alpha: 0.82)
+        button.layer.cornerRadius = 18
+        button.addTarget(self, action: action, for: .touchUpInside)
+    }
+
+    private func slotView(for cell: Cell, hot: Bool) -> UIView {
+        let slot = UIView(frame: CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height))
+        let plate = UIView(frame: CGRect(x: floor((cell.frame.width - 60) / 2), y: 6, width: 60, height: 60))
+        plate.backgroundColor = UIColor.white.withAlphaComponent(hot ? 0.28 : 0.16)
+        plate.layer.cornerRadius = 16
+        plate.layer.borderWidth = hot ? 2 : 1
+        plate.layer.borderColor = UIColor.white.withAlphaComponent(hot ? 0.95 : 0.55).cgColor
+        slot.addSubview(plate)
+        slot.isUserInteractionEnabled = false
+        return slot
+    }
+
+    private func isHotCell(_ cell: Cell) -> Bool {
+        guard let index = self.cells.firstIndex(where: { $0.frame == cell.frame && $0.column == cell.column && $0.row == cell.row }) else {
+            return false
+        }
+        return index == self.originCellIndex || index == self.dragHighlightIndex
+    }
+
+    private func updateDragHighlights(at point: CGPoint) {
+        let next = self.cells.firstIndex { $0.frame.contains(self.contentView.convert(point, from: self.view)) }
+        if next != self.dragHighlightIndex {
+            self.dragHighlightIndex = next
+            self.rebuild()
+        }
+    }
+
+    private func showEffectsSheet() {
+        self.hideEffectsSheet()
+        let sheet = UIView(frame: self.view.bounds)
+        sheet.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        let panel = UIView(frame: CGRect(x: 16, y: self.view.bounds.height - 220, width: self.view.bounds.width - 32, height: 108))
+        panel.backgroundColor = UIColor(white: 0.11, alpha: 0.96)
+        panel.layer.cornerRadius = 22
+        let title = UILabel(frame: CGRect(x: 16, y: 14, width: panel.bounds.width - 32, height: 22))
+        title.text = BotsFolderStrings.effects
+        title.textColor = .white
+        title.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        title.textAlignment = .center
+        panel.addSubview(title)
+        let blur = UIButton(type: .system)
+        blur.frame = CGRect(x: 16, y: 48, width: panel.bounds.width - 32, height: 40)
+        blur.setTitle(BotsFolderStrings.wallpaperBlurToggle, for: .normal)
+        blur.setTitleColor(.white, for: .normal)
+        blur.contentHorizontalAlignment = .left
+        blur.alpha = BotsFolderStoreHelper.isWallpaperBlur() ? 1 : 0.55
+        blur.addTarget(self, action: #selector(self.toggleWallpaperBlur), for: .touchUpInside)
+        panel.addSubview(blur)
+        sheet.addSubview(panel)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(self.hideEffectsSheetTap))
+        sheet.addGestureRecognizer(tap)
+        self.view.addSubview(sheet)
+        self.effectsSheet = sheet
+    }
+
+    @objc private func hideEffectsSheetTap() {
+        self.hideEffectsSheet()
+    }
+
+    private func hideEffectsSheet() {
+        self.effectsSheet?.removeFromSuperview()
+        self.effectsSheet = nil
+    }
+
+    @objc private func toggleWallpaperBlur() {
+        BotsFolderStoreHelper.setWallpaperBlur(!BotsFolderStoreHelper.isWallpaperBlur())
+        self.reloadWallpaper()
+        self.showEffectsSheet()
+    }
+
+    private func showAppMenu(_ peer: EnginePeer) {
+        guard let host = self.hostController() else {
+            self.launchChat(peer)
+            return
+        }
+        let alert = UIAlertController(title: peer.compactDisplayTitle, message: nil, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: BotsFolderStrings.openApp, style: .default, handler: { [weak self] _ in
+            self?.launchApp(peer)
+        }))
+        alert.addAction(UIAlertAction(title: BotsFolderStrings.openChat, style: .default, handler: { [weak self] _ in
+            self?.launchChat(peer)
+        }))
+        alert.addAction(UIAlertAction(title: BotsFolderStrings.deleteAndBlock, style: .destructive, handler: { [weak self] _ in
+            self?.confirmDeleteApp(peer)
+        }))
+        alert.addAction(UIAlertAction(title: BotsFolderStrings.cancel, style: .cancel))
+        host.present(alert, animated: true)
+    }
+
+    private func hostController() -> UIViewController? {
+        var responder: UIResponder? = self.view
+        while let current = responder {
+            if let controller = current as? UIViewController {
+                return controller
+            }
+            responder = current.next
+        }
+        return nil
+    }
+
     private func setEditing(_ editing: Bool) {
         guard self.editingLayout != editing else { return }
         self.editingLayout = editing
@@ -672,6 +825,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.searchField.resignFirstResponder()
         if editing && self.hostSearchActive {
             self.setAppSearch("", active: false)
+        }
+        if !editing {
+            self.hideEffectsSheet()
         }
         if let (size, insets) = self.validLayout {
             self.updateLayout(size: size, insets: insets, transition: .immediate)
@@ -735,17 +891,12 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                     self.beginDrag(key: BotsFolderStoreCatalog.peerKey(peer.id), fromDock: false, at: point)
                     self.overlay?.isHidden = true
                 } else if let peer = self.overlayIcon(at: point) {
-                    self.launchChat(peer)
-                    self.closeOverlay()
+                    self.showAppMenu(peer)
                 }
                 return
             }
             if let peer = self.dockPeer(at: point) ?? self.appPeer(at: point) {
-                if self.editingLayout {
-                    self.beginDrag(key: BotsFolderStoreCatalog.peerKey(peer.id), fromDock: self.dockPeer(at: point) != nil, at: point)
-                } else {
-                    self.launchChat(peer)
-                }
+                self.beginDrag(key: BotsFolderStoreCatalog.peerKey(peer.id), fromDock: self.dockPeer(at: point) != nil, at: point)
                 return
             }
             if self.editingLayout, self.pressStartedEditing, let groupId = self.groupId(at: point) {
@@ -806,10 +957,17 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
     private func beginDrag(key: String, fromDock: Bool, at point: CGPoint) {
         guard let item = self.item(for: key) else { return }
-        self.setEditing(true)
+        self.dragFromEdit = self.editingLayout
         self.dragKey = key
+        self.dragStart = point
+        self.dragMoved = false
+        self.originCellIndex = self.cells.firstIndex { cell in
+            if case let .app(appKey) = cell.kind { return appKey == key }
+            return false
+        }
         _ = fromDock
         self.scrollView.isScrollEnabled = false
+        self.rebuild()
         let ghost = BotsFolderIconView()
         ghost.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: item.unread, editing: true, showTitle: true)
         ghost.frame = CGRect(x: 0, y: 0, width: 72, height: 92)
@@ -821,7 +979,13 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func moveDrag(to point: CGPoint) {
+        let dx = point.x - self.dragStart.x
+        let dy = point.y - self.dragStart.y
+        if dx * dx + dy * dy > 64 {
+            self.dragMoved = true
+        }
         self.dragGhost?.center = CGPoint(x: point.x, y: point.y - 8)
+        self.updateDragHighlights(at: point)
         let next = self.dockContains(point) ? self.dockIndex(at: point.x) : -1
         if next != self.dockInsertIndex {
             self.dockInsertIndex = next
@@ -839,6 +1003,17 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         guard let key, let item = self.item(for: key) else {
             self.dockInsertIndex = -1
             self.layoutDock()
+            return
+        }
+        let moved = self.dragMoved
+        let fromEdit = self.dragFromEdit
+        self.originCellIndex = nil
+        self.dragMoved = false
+        if !moved && !fromEdit {
+            self.dockInsertIndex = -1
+            self.layoutDock()
+            self.rebuild()
+            self.showAppMenu(item.peer)
             return
         }
         self.drop(item: item, at: point)
@@ -1893,6 +2068,39 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
         textField.resignFirstResponder()
         self.refreshPreview()
         return true
+    }
+}
+
+private final class BotsHomeWallpaperPickSession: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    private weak var node: BotsFolderStoreNode?
+
+    init(node: BotsFolderStoreNode) {
+        self.node = node
+    }
+
+    func start(from host: UIViewController) {
+        let picker = UIImagePickerController()
+        picker.sourceType = .photoLibrary
+        picker.delegate = self
+        host.present(picker, animated: true)
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        let image = info[.originalImage] as? UIImage
+        picker.dismiss(animated: true) { [weak self] in
+            guard let image else { return }
+            _ = BotsFolderStoreHelper.saveWallpaper(
+                image,
+                blur: BotsFolderStoreHelper.isWallpaperBlur(),
+                motion: BotsFolderStoreHelper.isWallpaperMotion(),
+                tone: BotsFolderStoreHelper.wallpaperTone()
+            )
+            self?.node?.refreshAppearance()
+        }
     }
 }
 

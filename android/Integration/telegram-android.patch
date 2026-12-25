@@ -420,11 +420,7 @@ index c986ae7d6..24500658f 100644
 +                if (editing && botsAppSearch) {
 +                    closeBotsAppSearch();
 +                }
-+                if (editing) {
-+                    // Collapse stories and search so edit mode keeps the full grid.
-+                    setScrollY(-getMaxScrollYOffset());
-+                    syncBotsFolderStorePaddings();
-+                }
++                // Keep the search field where it already sits, the same place the home screen uses.
 +                checkUi_searchFieldVisibility();
 +                updateBotsHomeSettingsButton();
 +            }
@@ -432,6 +428,12 @@ index c986ae7d6..24500658f 100644
 +            @Override
 +            public void onOpenSettings() {
 +                presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
++            }
++
++            @Override
++            public void onOpenWallpaper() {
++                BotsFolderViewHelper.beginFolderWallpaperPick();
++                presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
 +            }
 +        });
 +        page.botsStoreView.setOnScrollInvalidate(() -> {
@@ -573,7 +575,7 @@ index c986ae7d6..24500658f 100644
 +        } else {
 +            botsHomeSettingsItem.setText(BotsFolderStrings.settings());
 +        }
-+        final boolean show = isBotsFolderStoreVisible() && viewPages[0].botsStoreView.isEditing();
++        final boolean show = false;
 +        botsHomeSettingsItem.setVisibility(show ? View.VISIBLE : View.GONE);
 +        if (show) {
 +            for (int i = 0; i < menu.getChildCount(); i++) {

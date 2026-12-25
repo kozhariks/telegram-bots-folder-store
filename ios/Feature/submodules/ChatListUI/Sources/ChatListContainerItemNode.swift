@@ -310,6 +310,12 @@ final class ChatListContainerItemNode: ASDisplayNode {
                         chatLocation: .peer(peer)
                     ))
                 }
+                storeNode.openChatSettings = { [weak self] in
+                    self?.controller?.openBotsChatSettings()
+                }
+                storeNode.openWallpaper = { [weak storeNode] in
+                    storeNode?.pickWallpaper()
+                }
                 storeNode.onEditingChanged = { [weak self] editing in
                     guard let self else {
                         return

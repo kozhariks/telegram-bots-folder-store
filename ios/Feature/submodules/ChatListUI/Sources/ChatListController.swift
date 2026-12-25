@@ -4793,6 +4793,10 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         BotsFolderStoreHelper.presentChatSettings?(self.context, self)
     }
 
+    func openBotsWallpaperPicker() {
+        self.chatListDisplayNode.currentBotsStore?.pickWallpaper()
+    }
+
     @objc private func openBotsChatSettingsFromBar() {
         self.openBotsChatSettings()
     }
@@ -4802,11 +4806,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         let transition: ContainedViewLayoutTransition = .animated(duration: 0.2, curve: .easeInOut)
         (self.parent as? TabBarController)?.updateIsTabBarHidden(storeVisible || self.isSearchActive, transition: transition)
         if storeVisible {
-            if self.botsHomeEditing {
-                self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: BotsFolderStrings.settings, style: .plain, target: self, action: #selector(self.openBotsChatSettingsFromBar))
-            } else {
-                self.navigationItem.rightBarButtonItem = nil
-            }
+            self.navigationItem.rightBarButtonItem = nil
         }
     }
     

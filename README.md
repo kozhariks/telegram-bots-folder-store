@@ -29,7 +29,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.22/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.22](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.22) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.23/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.23](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.23) |
 | **iOS** | [Telegram-bots-folder.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.1.0-ios-84/Telegram-bots-folder.ipa) *(13.2 release_arm64, fake-codesigned, 78 MB)* | [v0.1.0-ios-84](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.1.0-ios-84) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  

@@ -368,15 +368,18 @@ final class ChatListV2PageView: UIView {
                     }
                     BotsFolderStoreHelper.presentChatSettings?(self.data.interactionHost.context, controller)
                 }
+                storeNode.openWallpaper = { [weak storeNode] in
+                    storeNode?.pickWallpaper()
+                }
                 storeNode.onEditingChanged = { [weak self] editing in
                     guard let self else {
                         return
                     }
                     if let controller = self.hostController() as? ChatListControllerImpl {
-                        self.botsStoreNode?.showsInlineSettings = editing
+                        self.botsStoreNode?.showsInlineSettings = false
                         controller.botsHomeEditingChanged(editing)
                     } else {
-                        self.botsStoreNode?.showsInlineSettings = editing
+                        self.botsStoreNode?.showsInlineSettings = false
                         if let (size, insets) = self.layout.map({ ($0.size, $0.insets) }) {
                             self.botsStoreNode?.updateLayout(size: size, insets: insets, transition: .immediate)
                         }

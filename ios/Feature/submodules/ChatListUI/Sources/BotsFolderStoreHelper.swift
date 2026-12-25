@@ -78,6 +78,11 @@ public enum BotsFolderStoreHelper {
         return UserDefaults.standard.bool(forKey: wallpaperBlurKey)
     }
 
+    public static func setWallpaperBlur(_ blur: Bool) {
+        UserDefaults.standard.set(blur, forKey: wallpaperBlurKey)
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: wallpaperRevisionKey) + 1, forKey: wallpaperRevisionKey)
+    }
+
     public static func isWallpaperMotion() -> Bool {
         return UserDefaults.standard.bool(forKey: wallpaperMotionKey)
     }

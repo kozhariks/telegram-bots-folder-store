@@ -32,6 +32,26 @@ public final class BotsFolderStrings {
         return t("Settings", "Настройки");
     }
 
+    public static String wallpaper() {
+        return t("Wallpaper", "Обои");
+    }
+
+    public static String effects() {
+        return t("Effects", "Эффекты");
+    }
+
+    public static String wallpaperBlurToggle() {
+        return t("Wallpaper blur", "Размытие обоев");
+    }
+
+    public static String openApp() {
+        return t("Open", "Открыть");
+    }
+
+    public static String openChat() {
+        return t("Open chat", "Открыть чат");
+    }
+
     public static String done() {
         return t("Done", "Готово");
     }

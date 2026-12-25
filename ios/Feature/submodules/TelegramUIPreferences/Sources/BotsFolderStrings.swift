@@ -21,6 +21,11 @@ public enum BotsFolderStrings {
 
     public static var settings: String { t("Settings", "Настройки") }
     public static var done: String { t("Done", "Готово") }
+    public static var wallpaper: String { t("Wallpaper", "Обои") }
+    public static var effects: String { t("Effects", "Эффекты") }
+    public static var wallpaperBlurToggle: String { t("Wallpaper blur", "Размытие обоев") }
+    public static var openApp: String { t("Open", "Открыть") }
+    public static var openChat: String { t("Open chat", "Открыть чат") }
     public static var search: String { t("Search", "Поиск") }
     public static var searchApps: String { t("Search apps", "Поиск приложений") }
     public static var dockHint: String { t("Drag an app to the bottom bar", "Перетащите приложение в нижнюю панель") }

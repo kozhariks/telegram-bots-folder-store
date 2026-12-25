@@ -72,12 +72,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         /** Edit mode changed, so the host can hide the photo and plus buttons. */
         void onEditingChanged(boolean editing);
+
+        /** Open chat settings from the edit-mode button. */
+        void onOpenSettings();
     }
 
     private static final int COLUMNS = 4;
     private static final int DOCK_LIMIT = 5;
     private static final int HEADER_HEIGHT_DP = 36;
-    private static final int EDIT_HOLD_MS = 2000;
+    private static final int EDIT_HOLD_MS = 500;
     private static final int CELL_HEIGHT_DP = 100;
 
     private final Theme.ResourcesProvider resourcesProvider;
@@ -91,6 +94,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private final TextView titleView;
     private final TextView editView;
     private final TextView doneView;
+    private final TextView settingsView;
     private final TextView dockHintView;
     private final FrameLayout dockView;
     private final AppIconCell[] dockCells = new AppIconCell[DOCK_LIMIT];
@@ -282,6 +286,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
             if (entry != null && entry.type == Entry.GROUP) {
                 if (editingWhenPressStarted) {
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     showShapePicker(entry.groupId);
                 }
                 return true;
@@ -332,6 +337,25 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         doneView.setVisibility(GONE);
         doneView.setOnClickListener(v -> setEditing(false));
         addView(doneView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 4, 12, 0));
+
+        settingsView = new TextView(context);
+        settingsView.setText(BotsFolderStrings.settings());
+        settingsView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        settingsView.setTypeface(AndroidUtilities.bold());
+        settingsView.setGravity(Gravity.CENTER);
+        settingsView.setTextColor(0xFFFFFFFF);
+        settingsView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(6), AndroidUtilities.dp(14), AndroidUtilities.dp(6));
+        GradientDrawable settingsBg = new GradientDrawable();
+        settingsBg.setCornerRadius(AndroidUtilities.dp(16));
+        settingsBg.setColor(0xCC1C1C1E);
+        settingsView.setBackground(settingsBg);
+        settingsView.setVisibility(GONE);
+        settingsView.setOnClickListener(v -> {
+            if (callback != null) {
+                callback.onOpenSettings();
+            }
+        });
+        addView(settingsView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 4, 96, 0));
 
         dockView = new FrameLayout(context);
         dockView.setClipChildren(false);
@@ -721,6 +745,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         removeCallbacks(editMotion);
         if (doneView != null) {
             doneView.setVisibility(editingLayout ? VISIBLE : GONE);
+        }
+        if (settingsView != null) {
+            settingsView.setText(BotsFolderStrings.settings());
+            settingsView.setVisibility(editingLayout ? VISIBLE : GONE);
         }
         layoutDock();
         syncListPaddings(chromeTopPadding, chromeBottomPadding);
@@ -1489,7 +1517,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             for (int i = 0; i < saved.size(); i++) {
                 Long id = saved.get(i);
                 if (id == null || id == 0L) {
-                    slots.add(0L);
+                    // Empty saved cells are packed away so apps fill the holes.
                 } else if (id == movingId) {
                     // Keep the vacated cell so the other apps stay where they are.
                     slots.add(movingId);
@@ -1497,7 +1525,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 } else if (allowed.contains(id) && placed.add(id)) {
                     slots.add(id);
                 } else if (!placed.contains(id)) {
-                    slots.add(0L);
+                    // Drop stale ids instead of leaving an empty cell.
                 }
             }
         }
@@ -1762,8 +1790,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         root.addView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlayDim = dim;
         root.setClickable(true);
-        root.setClipChildren(true);
-        root.setClipToPadding(true);
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
         overlaySource = source;
         int panelWidth = Math.min(getWidth() > 0 ? getWidth() - AndroidUtilities.dp(32) : AndroidUtilities.displaySize.x - AndroidUtilities.dp(32), AndroidUtilities.dp(360));
 
@@ -1831,18 +1859,24 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         root.setAlpha(0f);
         panel.setAlpha(1f);
         final View openSource = source;
-        panel.post(() -> {
-            if (overlayPanel != panel) {
-                return;
-            }
-            captureFolderGeometry(panel, openSource);
-            applyFolderProgress(0f);
-            animateFolder(true, null);
-        });
+        panel.post(() -> startFolderOpen(panel, openSource, 0));
+    }
+
+    private void startFolderOpen(View panel, View source, int attempt) {
+        if (overlayPanel != panel) {
+            return;
+        }
+        if ((panel.getWidth() <= 0 || panel.getHeight() <= 0 || (source != null && source.getWidth() <= 0)) && attempt < 4) {
+            panel.post(() -> startFolderOpen(panel, source, attempt + 1));
+            return;
+        }
+        captureFolderGeometry(panel, source);
+        applyFolderProgress(0f);
+        animateFolder(true, null);
     }
 
     private void captureFolderGeometry(View panel, View source) {
-        folderFromIcon = source != null && panel.getWidth() > 0 && panel.getHeight() > 0 && BotsFolderViewHelper.isIphoneFolders();
+        folderFromIcon = source != null && source.getWidth() > 0 && panel.getWidth() > 0 && panel.getHeight() > 0 && BotsFolderViewHelper.isIphoneFolders();
         panel.setPivotX(panel.getWidth() / 2f);
         panel.setPivotY(panel.getHeight() / 2f);
         if (!folderFromIcon) {
@@ -1995,7 +2029,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (i % 4 == 0) {
                 row = new LinearLayout(getContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_HORIZONTAL);
+                row.setGravity(Gravity.LEFT);
                 row.setClipChildren(false);
                 row.setClipToPadding(false);
                 overlayRows.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(104)));
@@ -2750,7 +2784,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     }
                     Entry entry = new Entry(Entry.GROUP);
                     entry.groupId = group.id;
-                    entry.title = group.title;
+                    entry.title = BotsFolderStoreCatalog.title(group.id, state);
                     entry.preview = new ArrayList<>();
                     int unread = 0;
                     for (int i = 0; i < members.size(); i++) {
@@ -3288,7 +3322,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if ("stack".equals(form)) {
                 plateSize = Math.min(width - AndroidUtilities.dp(16), AndroidUtilities.dp(64));
                 int spanHeight = Math.max(bottom - top, stackRows * AndroidUtilities.dp(CELL_HEIGHT_DP));
-                plateHeight = Math.max(AndroidUtilities.dp(108), spanHeight - AndroidUtilities.dp(28));
+                plateHeight = Math.max(AndroidUtilities.dp(92), spanHeight - AndroidUtilities.dp(52));
             }
             int plateLeft = (width - plateSize) / 2;
             int plateTop = AndroidUtilities.dp(4);

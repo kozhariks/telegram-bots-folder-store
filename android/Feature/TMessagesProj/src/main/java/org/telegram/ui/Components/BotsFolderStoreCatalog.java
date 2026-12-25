@@ -174,7 +174,7 @@ public final class BotsFolderStoreCatalog {
 
     public static String title(String groupId, State state) {
         String custom = state.titles.get(groupId);
-        if (!TextUtils.isEmpty(custom)) {
+        if (!TextUtils.isEmpty(custom) && !isBuiltInTitle(groupId, custom)) {
             return custom;
         }
         for (Group group : groups(state)) {
@@ -183,6 +183,31 @@ public final class BotsFolderStoreCatalog {
             }
         }
         return BotsFolderStrings.other();
+    }
+
+    private static boolean isBuiltInTitle(String groupId, String title) {
+        if (TextUtils.isEmpty(groupId) || TextUtils.isEmpty(title)) {
+            return false;
+        }
+        String localized = BotsFolderStrings.groupTitle(groupId);
+        return title.equals(localized)
+                || title.equalsIgnoreCase(groupId)
+                || title.equalsIgnoreCase("Other")
+                || title.equalsIgnoreCase("Shopping")
+                || title.equalsIgnoreCase("Games")
+                || title.equalsIgnoreCase("Finance")
+                || title.equalsIgnoreCase("Services")
+                || title.equalsIgnoreCase("Media")
+                || title.equalsIgnoreCase("Utilities")
+                || title.equalsIgnoreCase("New")
+                || title.equals("Другое")
+                || title.equals("Покупки")
+                || title.equals("Игры")
+                || title.equals("Финансы")
+                || title.equals("Сервисы")
+                || title.equals("Медиа")
+                || title.equals("Утилиты")
+                || title.equals("Новые");
     }
 
     public static void setTitle(String groupId, String title, State state) {

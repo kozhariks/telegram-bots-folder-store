@@ -12,7 +12,7 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 * Groups: New, Shopping, Games, Finance, Services, Media, Utilities, Other  
 * A Mini App that appears after the first home screen lands in **New**. Opening it moves it into the group matched by its name, or into Other. Dragging it files it immediately.  
 * Inside a group the order is: apps you arranged, then unread, then recently opened, then recently used.  
-* A group opens by expanding from its icon and closes back into that icon. **Settings → iPhone-style groups** turns that motion off  
+* A group grows out of its folder icon and folds back into it. The home screen eases back and blurs while the group is open. **Settings → iPhone-style groups** turns that motion off  
 * The dock holds up to 5 pinned apps  
 * Unread badges on icons and groups  
 * Toggle in settings (on by default)

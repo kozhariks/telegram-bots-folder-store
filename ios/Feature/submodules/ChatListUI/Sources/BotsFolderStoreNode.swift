@@ -65,6 +65,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private var cellViews: [UIView] = []
     private var dockIcons: [BotsFolderIconView] = []
     private var overlay: UIView?
+    private var overlayDim: UIView?
     private var overlayPanel: UIView?
     private var overlayGroupId: String?
     private var overlayIcons: [BotsFolderIconView] = []
@@ -1145,7 +1146,12 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.closeOverlay(animated: false)
         let members = self.members(of: groupId)
         let overlay = UIView(frame: self.view.bounds)
-        overlay.backgroundColor = UIColor.black.withAlphaComponent(0.28)
+        let dim = UIView(frame: overlay.bounds)
+        dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        dim.backgroundColor = UIColor.black.withAlphaComponent(0.34)
+        dim.alpha = 0
+        overlay.addSubview(dim)
+        self.overlayDim = dim
         let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
         panel.clipsToBounds = true
         panel.layer.cornerRadius = 28
@@ -1201,24 +1207,29 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         scroll.contentSize = CGSize(width: scroll.bounds.width, height: CGFloat(rows) * 96)
         let sourceView = self.groupView(groupId)
         self.overlaySourceView = sourceView
-        sourceView?.alpha = 0
-        if BotsFolderStoreCatalog.iphoneFoldersEnabled(), let source = self.groupSource(groupId) {
-            let scale = max(0.16, min(source.width, source.height) / max(width, 1))
-            panel.transform = CGAffineTransform(scaleX: scale, y: scale)
+        let fromIcon = BotsFolderStoreCatalog.iphoneFoldersEnabled()
+        if fromIcon, let source = self.groupSource(groupId) {
+            let scaleX = max(0.12, source.width / max(width, 1))
+            let scaleY = max(0.12, source.height / max(target.height, 1))
             panel.center = CGPoint(x: source.midX, y: source.midY)
+            panel.transform = CGAffineTransform(scaleX: scaleX, y: scaleY)
+            panel.layer.cornerRadius = min(source.width, source.height) * 0.28 / min(scaleX, scaleY)
         } else {
             panel.alpha = 0
             panel.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
         }
-        overlay.alpha = 0
-        UIView.animate(withDuration: 0.46, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.55, options: [.curveEaseOut, .allowUserInteraction]) {
-            overlay.alpha = 1
+        self.scrollView.transform = .identity
+        UIView.animate(withDuration: 0.52, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0.35, options: [.allowUserInteraction]) {
+            dim.alpha = 1
             panel.alpha = 1
-            panel.transform = .identity
             panel.center = CGPoint(x: target.midX, y: target.midY)
+            panel.transform = .identity
+            panel.layer.cornerRadius = 28
+            self.scrollView.transform = CGAffineTransform(scaleX: 0.955, y: 0.955)
+            sourceView?.alpha = 0
         }
         for (index, icon) in self.overlayIcons.enumerated() {
-            UIView.animate(withDuration: 0.28, delay: 0.06 + Double(index) * 0.018, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.4, options: [.curveEaseOut]) {
+            UIView.animate(withDuration: 0.26, delay: 0.16 + Double(index) * 0.02, options: [.curveEaseOut]) {
                 icon.alpha = 1
                 icon.transform = .identity
             }
@@ -1259,13 +1270,22 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         }
         self.overlayClosing = true
         let source = self.overlayGroupId.flatMap { self.groupSource($0) }
-        UIView.animate(withDuration: 0.32, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
-            overlay.alpha = 0
-            if BotsFolderStoreCatalog.iphoneFoldersEnabled(), let source {
-                let scale = max(0.16, min(source.width, source.height) / max(panel.bounds.width, 1))
-                panel.transform = CGAffineTransform(scaleX: scale, y: scale)
+        let sourceView = self.overlaySourceView
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
+            for icon in self.overlayIcons {
+                icon.alpha = 0
+            }
+        }
+        UIView.animate(withDuration: 0.36, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) {
+            self.overlayDim?.alpha = 0
+            self.scrollView.transform = .identity
+            sourceView?.alpha = 1
+            if BotsFolderStoreCatalog.iphoneFoldersEnabled(), let source, panel.bounds.width > 1 {
+                let scaleX = max(0.12, source.width / panel.bounds.width)
+                let scaleY = max(0.12, source.height / max(panel.bounds.height, 1))
                 panel.center = CGPoint(x: source.midX, y: source.midY)
-                panel.alpha = 0.2
+                panel.transform = CGAffineTransform(scaleX: scaleX, y: scaleY)
+                panel.layer.cornerRadius = min(source.width, source.height) * 0.28 / min(scaleX, scaleY)
             } else {
                 panel.alpha = 0
                 panel.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
@@ -1277,10 +1297,12 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func removeOverlayNow() {
+        self.scrollView.transform = .identity
         self.overlaySourceView?.alpha = 1
         self.overlaySourceView = nil
         self.overlay?.removeFromSuperview()
         self.overlay = nil
+        self.overlayDim = nil
         self.overlayPanel = nil
         self.overlayGroupId = nil
         self.overlayIcons.removeAll()

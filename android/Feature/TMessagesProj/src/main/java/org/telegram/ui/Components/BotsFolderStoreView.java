@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -97,6 +98,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private View draggedView;
     private View overlayView;
     private View overlayPanel;
+    private View overlayDim;
     private View overlaySource;
     private LinearLayout overlayRows;
     private boolean editingWhenPressStarted;
@@ -1686,33 +1688,30 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return;
         }
         overlayClosing = true;
-        root.animate().alpha(0f).setDuration(280).setInterpolator(FOLDER_CLOSE).start();
-        if (overlaySource != null && overlaySource.getWidth() > 0 && panel.getWidth() > 0 && BotsFolderViewHelper.isIphoneFolders()) {
-            int[] rootLoc = new int[2];
-            int[] sourceLoc = new int[2];
-            root.getLocationOnScreen(rootLoc);
-            overlaySource.getLocationOnScreen(sourceLoc);
-            float dx = sourceLoc[0] + overlaySource.getWidth() / 2f - (rootLoc[0] + panel.getLeft() + panel.getWidth() / 2f);
-            float dy = sourceLoc[1] + overlaySource.getHeight() / 2f - (rootLoc[1] + panel.getTop() + panel.getHeight() / 2f);
-            float scale = Math.max(0.18f, Math.min(overlaySource.getWidth(), overlaySource.getHeight()) / (float) panel.getWidth());
-            panel.animate().translationX(dx).translationY(dy).scaleX(scale).scaleY(scale).alpha(0.15f).setDuration(320).setInterpolator(FOLDER_CLOSE).withEndAction(() -> {
-                if (overlayView == root) {
-                    removeOverlayNow();
-                }
-            }).start();
-        } else {
-            panel.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f).setDuration(200).setInterpolator(FOLDER_CLOSE).withEndAction(() -> {
-                if (overlayView == root) {
-                    removeOverlayNow();
-                }
-            }).start();
-        }
+        animateFolder(false, () -> {
+            if (overlayView == root) {
+                removeOverlayNow();
+            }
+        });
     }
 
-    private static final PathInterpolator FOLDER_OPEN = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
-    private static final PathInterpolator FOLDER_CLOSE = new PathInterpolator(0.4f, 0f, 0.68f, 0.28f);
+    private static final PathInterpolator FOLDER_OPEN = new PathInterpolator(0.18f, 0.9f, 0.22f, 1f);
+    private static final PathInterpolator FOLDER_CLOSE = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+
+    private ValueAnimator folderAnimator;
+    private GradientDrawable overlayGlass;
+    private float folderFromScaleX = 1f;
+    private float folderFromScaleY = 1f;
+    private float folderFromTx;
+    private float folderFromTy;
+    private float folderPlateRadius;
+    private boolean folderFromIcon;
 
     private void removeOverlayNow() {
+        if (folderAnimator != null) {
+            folderAnimator.cancel();
+            folderAnimator = null;
+        }
         if (overlayView != null) {
             overlayView.animate().cancel();
             if (overlayPanel != null) {
@@ -1722,6 +1721,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             overlayView = null;
         }
         overlayPanel = null;
+        overlayGlass = null;
+        overlayDim = null;
         if (overlaySource != null) {
             overlaySource.setAlpha(1f);
         }
@@ -1731,6 +1732,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         overlayMembers.clear();
         overlayClosing = false;
         folderDragUser = null;
+        gridView.setScaleX(1f);
+        gridView.setScaleY(1f);
         if (Build.VERSION.SDK_INT >= 31) {
             gridView.setRenderEffect(null);
         }
@@ -1752,7 +1755,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         overlayMembers.addAll(adapter.members(groupId));
         Context context = getContext();
         FrameLayout root = new FrameLayout(context);
-        root.setBackgroundColor(0x33000000);
+        root.setBackgroundColor(0);
+        View dim = new View(context);
+        dim.setBackgroundColor(0x59000000);
+        dim.setAlpha(0f);
+        root.addView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlayDim = dim;
         root.setClickable(true);
         root.setClipChildren(true);
         root.setClipToPadding(true);
@@ -1761,7 +1769,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(glassDrawable(28));
+        overlayGlass = glassDrawable(28);
+        panel.setBackground(overlayGlass);
         panel.setClickable(true);
         panel.setClipChildren(true);
         panel.setClipToPadding(true);
@@ -1819,49 +1828,139 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         overlayView = root;
         overlayPanel = panel;
         addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (Build.VERSION.SDK_INT >= 31) {
-            gridView.setRenderEffect(RenderEffect.createBlurEffect(AndroidUtilities.dp(18), AndroidUtilities.dp(18), Shader.TileMode.CLAMP));
-        }
         root.setAlpha(0f);
-        root.animate().alpha(1f).setDuration(320).setInterpolator(FOLDER_OPEN).start();
-        panel.setAlpha(0f);
-        if (source != null) {
-            source.setAlpha(0f);
-        }
+        panel.setAlpha(1f);
         final View openSource = source;
         panel.post(() -> {
             if (overlayPanel != panel) {
                 return;
             }
-            if (openSource != null && openSource.getWidth() > 0 && panel.getWidth() > 0 && BotsFolderViewHelper.isIphoneFolders()) {
-                int[] rootLoc = new int[2];
-                int[] sourceLoc = new int[2];
-                root.getLocationOnScreen(rootLoc);
-                openSource.getLocationOnScreen(sourceLoc);
-                float dx = sourceLoc[0] + openSource.getWidth() / 2f - (rootLoc[0] + panel.getLeft() + panel.getWidth() / 2f);
-                float dy = sourceLoc[1] + openSource.getHeight() / 2f - (rootLoc[1] + panel.getTop() + panel.getHeight() / 2f);
-                float scale = Math.max(0.16f, Math.min(openSource.getWidth(), openSource.getHeight()) / (float) panel.getWidth());
-                panel.setPivotX(panel.getWidth() / 2f);
-                panel.setPivotY(panel.getHeight() / 2f);
-                panel.setScaleX(scale);
-                panel.setScaleY(scale);
-                panel.setTranslationX(dx);
-                panel.setTranslationY(dy);
-                panel.setAlpha(1f);
-                panel.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(FOLDER_OPEN).start();
-            } else {
-                panel.setScaleX(0.94f);
-                panel.setScaleY(0.94f);
-                panel.setTranslationX(0f);
-                panel.setTranslationY(0f);
-                panel.setAlpha(0f);
-                panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(FOLDER_OPEN).start();
-            }
-            revealOverlayIcons();
+            captureFolderGeometry(panel, openSource);
+            applyFolderProgress(0f);
+            animateFolder(true, null);
         });
     }
 
-    private void revealOverlayIcons() {
+    private void captureFolderGeometry(View panel, View source) {
+        folderFromIcon = source != null && panel.getWidth() > 0 && panel.getHeight() > 0 && BotsFolderViewHelper.isIphoneFolders();
+        panel.setPivotX(panel.getWidth() / 2f);
+        panel.setPivotY(panel.getHeight() / 2f);
+        if (!folderFromIcon) {
+            folderFromScaleX = 0.94f;
+            folderFromScaleY = 0.94f;
+            folderFromTx = 0f;
+            folderFromTy = 0f;
+            folderPlateRadius = AndroidUtilities.dp(28);
+            return;
+        }
+        int[] rootLoc = new int[2];
+        int[] sourceLoc = new int[2];
+        overlayView.getLocationOnScreen(rootLoc);
+        source.getLocationOnScreen(sourceLoc);
+        float plateLeft = sourceLoc[0];
+        float plateTop = sourceLoc[1];
+        float plateWidth = source.getWidth();
+        float plateHeight = source.getHeight();
+        folderPlateRadius = AndroidUtilities.dp(16);
+        if (source instanceof GroupFolderCell) {
+            GroupFolderCell cell = (GroupFolderCell) source;
+            plateLeft += cell.plateLeft();
+            plateTop += cell.plateTop();
+            plateWidth = Math.max(1, cell.plateWidth());
+            plateHeight = Math.max(1, cell.plateHeight());
+            folderPlateRadius = cell.plateRadius();
+        }
+        float plateCx = plateLeft + plateWidth / 2f - rootLoc[0];
+        float plateCy = plateTop + plateHeight / 2f - rootLoc[1];
+        float panelCx = panel.getLeft() + panel.getWidth() / 2f;
+        float panelCy = panel.getTop() + panel.getHeight() / 2f;
+        folderFromScaleX = Math.max(0.12f, plateWidth / panel.getWidth());
+        folderFromScaleY = Math.max(0.12f, plateHeight / panel.getHeight());
+        folderFromTx = plateCx - panelCx;
+        folderFromTy = plateCy - panelCy;
+    }
+
+    private void animateFolder(boolean opening, Runnable end) {
+        float current = opening ? 0f : 1f;
+        if (folderAnimator != null) {
+            current = (float) folderAnimator.getAnimatedValue();
+            ValueAnimator previous = folderAnimator;
+            folderAnimator = null;
+            previous.cancel();
+        }
+        final float from = current;
+        final float to = opening ? 1f : 0f;
+        folderAnimator = ValueAnimator.ofFloat(from, to);
+        folderAnimator.setDuration(opening ? 480 : 340);
+        folderAnimator.setInterpolator(opening ? FOLDER_OPEN : FOLDER_CLOSE);
+        folderAnimator.addUpdateListener(animation -> applyFolderProgress((float) animation.getAnimatedValue()));
+        folderAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean canceled;
+
+            @Override
+            public void onAnimationCancel(android.animation.Animator animation) {
+                canceled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                if (!canceled && folderAnimator == animation && end != null) {
+                    end.run();
+                }
+            }
+        });
+        folderAnimator.start();
+    }
+
+    private void applyFolderProgress(float t) {
+        View panel = overlayPanel;
+        View root = overlayView;
+        if (panel == null || root == null) {
+            return;
+        }
+        float clamped = Math.max(0f, Math.min(1f, t));
+        root.setAlpha(1f);
+        if (overlayDim != null) {
+            overlayDim.setAlpha(clamped);
+        }
+        float scaleX = folderFromScaleX + (1f - folderFromScaleX) * clamped;
+        float scaleY = folderFromScaleY + (1f - folderFromScaleY) * clamped;
+        if (!folderFromIcon) {
+            panel.setAlpha(clamped);
+        } else {
+            panel.setAlpha(1f);
+        }
+        panel.setScaleX(scaleX);
+        panel.setScaleY(scaleY);
+        panel.setTranslationX(folderFromTx * (1f - clamped));
+        panel.setTranslationY(folderFromTy * (1f - clamped));
+        if (overlayGlass != null) {
+            float visual = folderPlateRadius + (AndroidUtilities.dp(28) - folderPlateRadius) * clamped;
+            float scale = Math.max(0.2f, Math.min(scaleX, scaleY));
+            overlayGlass.setCornerRadius(visual / scale);
+            panel.invalidateOutline();
+        }
+        if (overlaySource != null) {
+            float hide = Math.max(0f, Math.min(1f, (clamped - 0.08f) / 0.28f));
+            overlaySource.setAlpha(1f - hide);
+        }
+        gridView.setPivotX(gridView.getWidth() / 2f);
+        gridView.setPivotY(gridView.getHeight() / 2f);
+        float gridScale = 1f - 0.045f * clamped;
+        gridView.setScaleX(gridScale);
+        gridView.setScaleY(gridScale);
+        if (Build.VERSION.SDK_INT >= 31) {
+            int blur = Math.round(AndroidUtilities.dp(16) * clamped);
+            if (blur <= 0) {
+                gridView.setRenderEffect(null);
+            } else {
+                gridView.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+            }
+        }
+        applyOverlayIconProgress(clamped);
+    }
+
+    private void applyOverlayIconProgress(float t) {
         if (overlayRows == null) {
             return;
         }
@@ -1874,10 +1973,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             ViewGroup group = (ViewGroup) row;
             for (int c = 0; c < group.getChildCount(); c++) {
                 View icon = group.getChildAt(c);
-                icon.setAlpha(0f);
-                icon.setScaleX(0.72f);
-                icon.setScaleY(0.72f);
-                icon.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(40L + index * 18L).setDuration(240).setInterpolator(FOLDER_OPEN).start();
+                float start = 0.38f + index * 0.025f;
+                float iconT = Math.max(0f, Math.min(1f, (t - start) / 0.28f));
+                icon.setAlpha(iconT);
+                float iconScale = 0.84f + 0.16f * iconT;
+                icon.setScaleX(iconScale);
+                icon.setScaleY(iconScale);
                 index++;
             }
         }

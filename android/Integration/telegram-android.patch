@@ -428,6 +428,11 @@ index c986ae7d6..24500658f 100644
 +                checkUi_searchFieldVisibility();
 +                updateBotsHomeSettingsButton();
 +            }
++
++            @Override
++            public void onOpenSettings() {
++                presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
++            }
 +        });
 +        page.botsStoreView.setOnScrollInvalidate(() -> {
 +            invalidateScrollY = true;

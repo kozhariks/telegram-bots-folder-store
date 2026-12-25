@@ -153,10 +153,16 @@ enum BotsFolderStoreCatalog {
     }
 
     static func title(for groupId: String, state: State) -> String {
-        if let custom = state.titles[groupId], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let custom = state.titles[groupId], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isBuiltInTitle(groupId, custom) {
             return custom
         }
         return groups(in: state).first(where: { $0.id == groupId })?.title ?? BotsFolderStrings.other
+    }
+
+    private static func isBuiltInTitle(_ groupId: String, _ title: String) -> Bool {
+        let localized = BotsFolderStrings.groupTitle(groupId)
+        let builtIn = ["Other", "Shopping", "Games", "Finance", "Services", "Media", "Utilities", "New", "Другое", "Покупки", "Игры", "Финансы", "Сервисы", "Медиа", "Утилиты", "Новые"]
+        return title == localized || title.caseInsensitiveCompare(groupId) == .orderedSame || builtIn.contains(where: { $0.caseInsensitiveCompare(title) == .orderedSame })
     }
 
     static func setTitle(_ groupId: String, title: String, state: inout State) {

@@ -119,7 +119,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
     private static let columns = 4
     private static let dockLimit = 5
-    private static let editHold: TimeInterval = 2.0
+    private static let editHold: TimeInterval = 0.5
     private static let inset: CGFloat = 12
     private static let cellHeight: CGFloat = 100
 
@@ -387,14 +387,14 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         var placed = Set<String>()
         for id in saved {
             if id.isEmpty || id == "0" {
-                slots.append("")
+                // Empty saved cells are packed away so apps fill the holes.
             } else if id == movingKey {
                 slots.append(id)
                 placed.insert(id)
             } else if allowed.contains(id), placed.insert(id).inserted {
                 slots.append(id)
             } else if !placed.contains(id) {
-                slots.append("")
+                // Drop stale ids instead of leaving an empty cell.
             }
         }
         for item in self.looseApps() where placed.insert(item.key).inserted {
@@ -559,7 +559,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         let shape = BotsFolderStoreCatalog.shape(for: groupId, state: self.state)
         if form == "stack" {
             let plateWidth = min(frame.width - 16, 64)
-            let plateHeight = max(108, frame.height - 28)
+            let plateHeight = max(96, frame.height - 52)
             return CGRect(x: frame.minX + floor((frame.width - plateWidth) / 2), y: frame.minY + 4, width: plateWidth, height: plateHeight)
         }
         let side: CGFloat
@@ -749,6 +749,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                 return
             }
             if self.editingLayout, self.pressStartedEditing, let groupId = self.groupId(at: point) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 self.showShapeSheet(groupId)
             }
         case .changed:
@@ -1538,7 +1539,7 @@ private final class BotsFolderPlateView: UIView {
         let plateRect: CGRect
         if self.form == "stack" {
             let width = min(self.bounds.width - 16, 64)
-            let height = max(108, self.bounds.height - 28)
+            let height = max(96, self.bounds.height - 52)
             plateRect = CGRect(x: floor((self.bounds.width - width) / 2), y: 4, width: width, height: height)
         } else {
             let side: CGFloat

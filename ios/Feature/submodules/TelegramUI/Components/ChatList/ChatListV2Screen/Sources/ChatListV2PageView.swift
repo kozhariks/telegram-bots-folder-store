@@ -373,7 +373,7 @@ final class ChatListV2PageView: UIView {
                         return
                     }
                     if let controller = self.hostController() as? ChatListControllerImpl {
-                        self.botsStoreNode?.showsInlineSettings = false
+                        self.botsStoreNode?.showsInlineSettings = editing
                         controller.botsHomeEditingChanged(editing)
                     } else {
                         self.botsStoreNode?.showsInlineSettings = editing

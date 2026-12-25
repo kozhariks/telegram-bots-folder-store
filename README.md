@@ -85,7 +85,7 @@ git apply /path/to/this-repo/ios/Integration/telegram-ios.patch
 
 Build as usual (`build-system/Make/Make.py` or the generated Xcode project). Use your own `api_id` / `api_hash` from [my.telegram.org](https://my.telegram.org/apps) in the build configuration JSON — do not commit secrets.
 
-CI produces an unsigned **release** IPA on Xcode 27.1 (`release_arm64`).
+CI produces an unsigned **release** IPA on Xcode 27.1 (`release_arm64`), under 100 MB. Debug IPAs around 650 MB are rejected.
 
 ## Android
 

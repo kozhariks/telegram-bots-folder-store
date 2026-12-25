@@ -20,11 +20,15 @@ enum BotsFolderStoreCatalog {
         var orders: [String: [String]]
         var hiddenApps: [String]
         var hiddenGroups: [String]
+        var knownApps: [String]
+        var freshApps: [String]
+        var openedAt: [String: Double]
+        var knownReady: Bool
         var iphoneFolders: Bool
 
-        static let empty = State(overrides: [:], customGroups: [], dock: nil, shapes: [:], forms: [:], titles: [:], orders: [:], hiddenApps: [], hiddenGroups: [], iphoneFolders: true)
+        static let empty = State(overrides: [:], customGroups: [], dock: nil, shapes: [:], forms: [:], titles: [:], orders: [:], hiddenApps: [], hiddenGroups: [], knownApps: [], freshApps: [], openedAt: [:], knownReady: false, iphoneFolders: true)
 
-        init(overrides: [String: String], customGroups: [CustomGroup], dock: [String]?, shapes: [String: String], forms: [String: String], titles: [String: String], orders: [String: [String]], hiddenApps: [String], hiddenGroups: [String], iphoneFolders: Bool) {
+        init(overrides: [String: String], customGroups: [CustomGroup], dock: [String]?, shapes: [String: String], forms: [String: String], titles: [String: String], orders: [String: [String]], hiddenApps: [String], hiddenGroups: [String], knownApps: [String], freshApps: [String], openedAt: [String: Double], knownReady: Bool, iphoneFolders: Bool) {
             self.overrides = overrides
             self.customGroups = customGroups
             self.dock = dock
@@ -34,6 +38,10 @@ enum BotsFolderStoreCatalog {
             self.orders = orders
             self.hiddenApps = hiddenApps
             self.hiddenGroups = hiddenGroups
+            self.knownApps = knownApps
+            self.freshApps = freshApps
+            self.openedAt = openedAt
+            self.knownReady = knownReady
             self.iphoneFolders = iphoneFolders
         }
 
@@ -48,6 +56,10 @@ enum BotsFolderStoreCatalog {
             self.orders = try container.decodeIfPresent([String: [String]].self, forKey: .orders) ?? [:]
             self.hiddenApps = try container.decodeIfPresent([String].self, forKey: .hiddenApps) ?? []
             self.hiddenGroups = try container.decodeIfPresent([String].self, forKey: .hiddenGroups) ?? []
+            self.knownApps = try container.decodeIfPresent([String].self, forKey: .knownApps) ?? []
+            self.freshApps = try container.decodeIfPresent([String].self, forKey: .freshApps) ?? []
+            self.openedAt = try container.decodeIfPresent([String: Double].self, forKey: .openedAt) ?? [:]
+            self.knownReady = try container.decodeIfPresent(Bool.self, forKey: .knownReady) ?? false
             self.iphoneFolders = try container.decodeIfPresent(Bool.self, forKey: .iphoneFolders) ?? true
         }
     }
@@ -58,8 +70,10 @@ enum BotsFolderStoreCatalog {
     }
 
     static let home = "home"
+    static let newGroup = "new"
 
     static let builtIn: [Group] = [
+        Group(id: "new", title: "New", custom: false),
         Group(id: "shopping", title: "Shopping", custom: false),
         Group(id: "games", title: "Games", custom: false),
         Group(id: "finance", title: "Finance", custom: false),
@@ -98,6 +112,7 @@ enum BotsFolderStoreCatalog {
         if !state.hiddenApps.contains(key) {
             state.hiddenApps.append(key)
         }
+        state.freshApps.removeAll { $0 == key }
         state.overrides.removeValue(forKey: key)
         if var dock = state.dock {
             dock.removeAll { $0 == key }
@@ -198,17 +213,83 @@ enum BotsFolderStoreCatalog {
         state.orders[groupId] = ids
     }
 
-    static func sortedKeys(_ keys: [String], groupId: String, state: State) -> [String] {
-        guard let order = state.orders[groupId], !order.isEmpty, keys.count > 1 else {
+    /// Manual order stays. Apps the user has not placed yet come first.
+    /// Otherwise: unread, then recently opened, then the recent-apps order, then the key.
+    static func sortedKeys(_ keys: [String], groupId: String, state: State, unread: [String: Int] = [:]) -> [String] {
+        guard keys.count > 1 else {
             return keys
         }
+        let order = state.orders[groupId] ?? []
+        var source: [String: Int] = [:]
+        for (index, key) in keys.enumerated() {
+            source[key] = index
+        }
         return keys.sorted { left, right in
-            let leftIndex = order.firstIndex(of: left) ?? Int.max
-            let rightIndex = order.firstIndex(of: right) ?? Int.max
-            if leftIndex == rightIndex {
-                return left < right
+            if !order.isEmpty {
+                let leftIndex = order.firstIndex(of: left)
+                let rightIndex = order.firstIndex(of: right)
+                if let leftIndex, let rightIndex {
+                    return leftIndex < rightIndex
+                }
+                if (leftIndex != nil) != (rightIndex != nil) {
+                    return leftIndex == nil
+                }
             }
-            return leftIndex < rightIndex
+            let leftUnread = unread[left] ?? 0
+            let rightUnread = unread[right] ?? 0
+            if (leftUnread > 0) != (rightUnread > 0) {
+                return leftUnread > 0
+            }
+            let leftOpened = state.openedAt[left] ?? 0
+            let rightOpened = state.openedAt[right] ?? 0
+            if leftOpened != rightOpened {
+                return leftOpened > rightOpened
+            }
+            let leftSource = source[left] ?? Int.max
+            let rightSource = source[right] ?? Int.max
+            if leftSource != rightSource {
+                return leftSource < rightSource
+            }
+            return left < right
+        }
+    }
+
+    static func isFresh(_ key: String, state: State) -> Bool {
+        return state.freshApps.contains(key)
+    }
+
+    /// First snapshot is the current home. Later unknown bots land in New.
+    @discardableResult
+    static func noteVisibleApps(_ keys: [String], state: inout State) -> Bool {
+        if !state.knownReady {
+            state.knownApps = keys
+            state.knownReady = true
+            return true
+        }
+        var changed = false
+        var known = Set(state.knownApps)
+        for key in keys where known.insert(key).inserted {
+            state.knownApps.append(key)
+            if !state.freshApps.contains(key) {
+                state.freshApps.append(key)
+            }
+            changed = true
+        }
+        return changed
+    }
+
+    static func markOpened(_ key: String, state: inout State) {
+        state.freshApps.removeAll { $0 == key }
+        state.openedAt[key] = Date().timeIntervalSince1970
+        if !state.knownApps.contains(key) {
+            state.knownApps.append(key)
+        }
+    }
+
+    static func markPlaced(_ key: String, state: inout State) {
+        state.freshApps.removeAll { $0 == key }
+        if !state.knownApps.contains(key) {
+            state.knownApps.append(key)
         }
     }
 
@@ -234,6 +315,9 @@ enum BotsFolderStoreCatalog {
             if groups(in: state).contains(where: { $0.id == override }) {
                 return override
             }
+        }
+        if state.freshApps.contains(key) {
+            return newGroup
         }
         return classify(peer)
     }

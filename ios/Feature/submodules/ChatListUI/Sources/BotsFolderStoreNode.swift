@@ -65,8 +65,11 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private var cellViews: [UIView] = []
     private var dockIcons: [BotsFolderIconView] = []
     private var overlay: UIView?
+    private var overlayPanel: UIView?
     private var overlayGroupId: String?
     private var overlayIcons: [BotsFolderIconView] = []
+    private var overlaySourceView: UIView?
+    private var overlayClosing = false
     private var shapeSheet: BotsFolderShapeSheet?
     private var items: [Item] = []
     private var state: BotsFolderStoreCatalog.State = .empty
@@ -312,6 +315,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         |> deliverOnMainQueue).startStrict(next: { [weak self] items in
             guard let self else { return }
             self.items = items.filter { !BotsFolderStoreCatalog.isHiddenApp($0.key, state: self.state) }
+            if BotsFolderStoreCatalog.noteVisibleApps(self.items.map(\.key), state: &self.state) {
+                BotsFolderStoreCatalog.save(self.state, accountId: self.context.account.peerId.toInt64())
+            }
             self.rebuild()
             if let (size, insets) = self.validLayout {
                 self.updateLayout(size: size, insets: insets, transition: .immediate)
@@ -360,7 +366,11 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             if self.isDocked(item.key) { return nil }
             return BotsFolderStoreCatalog.groupId(for: item.peer, state: self.state) == groupId ? item.key : nil
         }
-        return BotsFolderStoreCatalog.sortedKeys(keys, groupId: groupId, state: self.state).compactMap { self.item(for: $0) }
+        var unread: [String: Int] = [:]
+        for item in self.visibleItems() {
+            unread[item.key] = item.unread
+        }
+        return BotsFolderStoreCatalog.sortedKeys(keys, groupId: groupId, state: self.state, unread: unread).compactMap { self.item(for: $0) }
     }
 
     private func looseApps() -> [Item] {
@@ -580,7 +590,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             let icon = BotsFolderIconView()
             icon.frame = CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height)
             icon.isUserInteractionEnabled = false
-            icon.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: item.unread, editing: self.editingLayout, showTitle: true)
+            icon.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: item.unread, editing: self.editingLayout, showTitle: true, fresh: BotsFolderStoreCatalog.isFresh(item.key, state: self.state))
             return icon
         case let .group(groupId):
             let members = self.members(of: groupId)
@@ -595,7 +605,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                 unread: members.reduce(0) { $0 + $1.unread },
                 shape: BotsFolderStoreCatalog.shape(for: groupId, state: self.state),
                 form: BotsFolderStoreCatalog.form(for: groupId, state: self.state),
-                editing: self.editingLayout
+                editing: self.editingLayout,
+                fresh: members.contains { BotsFolderStoreCatalog.isFresh($0.key, state: self.state) }
             )
             return plate
         }
@@ -678,7 +689,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             if let overlay = self.overlay, overlay.bounds.contains(point), self.overlayIcon(at: point) == nil {
                 self.closeOverlay()
             } else if let peer = self.overlayIcon(at: point), !self.editingLayout {
-                self.openBotApp?(peer)
+                self.launchApp(peer)
                 self.closeOverlay()
             }
             return
@@ -686,19 +697,19 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         if self.editingLayout, self.handleMinus(at: point) { return }
         if self.hostSearchActive || !self.searchQuery.isEmpty {
             if let peer = self.searchPeer(at: point) {
-                self.openBotApp?(peer)
+                self.launchApp(peer)
             }
             return
         }
         if let dockPeer = self.dockPeer(at: point) {
-            if !self.editingLayout { self.openBotApp?(dockPeer) }
+            if !self.editingLayout { self.launchApp(dockPeer) }
             return
         }
         if let cell = self.cell(at: point, hitsIcon: true) {
             switch cell.kind {
             case let .app(key):
                 if !self.editingLayout, let item = self.item(for: key) {
-                    self.openBotApp?(item.peer)
+                    self.launchApp(item.peer)
                 }
             case let .group(groupId):
                 self.openGroup(groupId)
@@ -723,7 +734,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                     self.beginDrag(key: BotsFolderStoreCatalog.peerKey(peer.id), fromDock: false, at: point)
                     self.overlay?.isHidden = true
                 } else if let peer = self.overlayIcon(at: point) {
-                    self.openBotChat?(peer)
+                    self.launchChat(peer)
                     self.closeOverlay()
                 }
                 return
@@ -732,7 +743,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                 if self.editingLayout {
                     self.beginDrag(key: BotsFolderStoreCatalog.peerKey(peer.id), fromDock: self.dockPeer(at: point) != nil, at: point)
                 } else {
-                    self.openBotChat?(peer)
+                    self.launchChat(peer)
                 }
                 return
             }
@@ -842,6 +853,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             self.removeFromDock(item.key)
         }
         if let groupId = self.groupId(at: point) {
+            BotsFolderStoreCatalog.markPlaced(item.key, state: &self.state)
             self.state.overrides[item.key] = groupId
             var order = self.members(of: groupId).map(\.key).filter { $0 != item.key }
             order.append(item.key)
@@ -862,6 +874,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func placeHomeApp(_ item: Item, slot: Int) {
+        BotsFolderStoreCatalog.markPlaced(item.key, state: &self.state)
         self.state.overrides[item.key] = BotsFolderStoreCatalog.home
         var slots = self.homeSlots(movingKey: item.key)
         let from = slots.firstIndex(of: item.key)
@@ -886,7 +899,30 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.persist()
     }
 
+    private func launchApp(_ peer: EnginePeer) {
+        let key = BotsFolderStoreCatalog.peerKey(peer.id)
+        let wasFresh = BotsFolderStoreCatalog.isFresh(key, state: self.state)
+        BotsFolderStoreCatalog.markOpened(key, state: &self.state)
+        BotsFolderStoreCatalog.save(self.state, accountId: self.context.account.peerId.toInt64())
+        self.openBotApp?(peer)
+        if wasFresh {
+            self.rebuild()
+        }
+    }
+
+    private func launchChat(_ peer: EnginePeer) {
+        let key = BotsFolderStoreCatalog.peerKey(peer.id)
+        let wasFresh = BotsFolderStoreCatalog.isFresh(key, state: self.state)
+        BotsFolderStoreCatalog.markOpened(key, state: &self.state)
+        BotsFolderStoreCatalog.save(self.state, accountId: self.context.account.peerId.toInt64())
+        self.openBotChat?(peer)
+        if wasFresh {
+            self.rebuild()
+        }
+    }
+
     private func pinToDock(_ key: String) {
+        BotsFolderStoreCatalog.markPlaced(key, state: &self.state)
         var dock = self.state.dock ?? []
         let moving = dock.contains(key)
         if !moving && dock.count >= Self.dockLimit {
@@ -1084,6 +1120,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         alert.addAction(UIAlertAction(title: BotsFolderStrings.deleteFolder, style: .destructive, handler: { [weak self] _ in
             guard let self else { return }
             for item in self.members(of: groupId) {
+                BotsFolderStoreCatalog.markPlaced(item.key, state: &self.state)
                 self.state.overrides[item.key] = BotsFolderStoreCatalog.home
             }
             BotsFolderStoreCatalog.dissolveGroup(groupId, state: &self.state)
@@ -1105,7 +1142,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func openGroup(_ groupId: String) {
-        self.closeOverlay()
+        self.closeOverlay(animated: false)
         let members = self.members(of: groupId)
         let overlay = UIView(frame: self.view.bounds)
         overlay.backgroundColor = UIColor.black.withAlphaComponent(0.28)
@@ -1116,44 +1153,75 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         title.text = BotsFolderStoreCatalog.title(for: groupId, state: self.state)
         title.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         title.textAlignment = .center
-        title.textColor = self.presentationData.theme.list.itemPrimaryTextColor
+        title.textColor = .white
+        title.layer.shadowColor = UIColor.black.cgColor
+        title.layer.shadowOpacity = 0.45
+        title.layer.shadowRadius = 3
+        title.layer.shadowOffset = CGSize(width: 0, height: 1)
+        let hint = UILabel()
+        hint.text = BotsFolderStrings.newAppsHint
+        hint.font = UIFont.systemFont(ofSize: 13)
+        hint.textAlignment = .center
+        hint.textColor = UIColor.white.withAlphaComponent(0.86)
+        hint.numberOfLines = 2
+        hint.isHidden = groupId != BotsFolderStoreCatalog.newGroup
         let scroll = UIScrollView()
         panel.contentView.addSubview(title)
+        panel.contentView.addSubview(hint)
         panel.contentView.addSubview(scroll)
         overlay.addSubview(panel)
         self.view.addSubview(overlay)
         self.overlay = overlay
+        self.overlayPanel = panel
         self.overlayGroupId = groupId
+        self.overlayClosing = false
         self.overlayIcons = members.map { item in
             let icon = BotsFolderIconView()
             icon.isUserInteractionEnabled = false
-            icon.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: item.unread, editing: self.editingLayout, showTitle: true)
+            icon.configure(context: self.context, presentationData: self.presentationData, peer: item.peer, unread: item.unread, editing: self.editingLayout, showTitle: true, fresh: BotsFolderStoreCatalog.isFresh(item.key, state: self.state))
             scroll.addSubview(icon)
             return icon
         }
         let width = min(self.view.bounds.width - 32, 360)
         let rows = max(1, Int(ceil(Double(members.count) / 4.0)))
         let scrollHeight = min(CGFloat(rows) * 96 + 8, 360)
-        panel.frame = CGRect(x: floor((self.view.bounds.width - width) / 2), y: floor((self.view.bounds.height - scrollHeight - 64) / 2), width: width, height: scrollHeight + 56)
+        let hintHeight: CGFloat = hint.isHidden ? 0 : 32
+        let header = 56 + hintHeight
+        let target = CGRect(x: floor((self.view.bounds.width - width) / 2), y: floor((self.view.bounds.height - scrollHeight - header) / 2), width: width, height: scrollHeight + header)
+        panel.frame = target
         title.frame = CGRect(x: 12, y: 12, width: width - 24, height: 24)
-        scroll.frame = CGRect(x: 8, y: 44, width: width - 16, height: scrollHeight)
+        hint.frame = CGRect(x: 12, y: 36, width: width - 24, height: hintHeight)
+        scroll.frame = CGRect(x: 8, y: 44 + hintHeight, width: width - 16, height: scrollHeight)
         let iconWidth = floor(scroll.bounds.width / 4)
         for (index, icon) in self.overlayIcons.enumerated() {
             icon.frame = CGRect(x: CGFloat(index % 4) * iconWidth, y: CGFloat(index / 4) * 96, width: iconWidth, height: 90)
+            icon.alpha = 0
+            icon.transform = CGAffineTransform(scaleX: 0.72, y: 0.72)
         }
         scroll.contentSize = CGSize(width: scroll.bounds.width, height: CGFloat(rows) * 96)
+        let sourceView = self.groupView(groupId)
+        self.overlaySourceView = sourceView
+        sourceView?.alpha = 0
         if BotsFolderStoreCatalog.iphoneFoldersEnabled(), let source = self.groupSource(groupId) {
-            panel.transform = CGAffineTransform(scaleX: 0.18, y: 0.18)
+            let scale = max(0.16, min(source.width, source.height) / max(width, 1))
+            panel.transform = CGAffineTransform(scaleX: scale, y: scale)
             panel.center = CGPoint(x: source.midX, y: source.midY)
         } else {
             panel.alpha = 0
+            panel.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
         }
         overlay.alpha = 0
-        UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0.4, options: []) {
+        UIView.animate(withDuration: 0.46, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.55, options: [.curveEaseOut, .allowUserInteraction]) {
             overlay.alpha = 1
             panel.alpha = 1
             panel.transform = .identity
-            panel.frame = CGRect(x: floor((self.view.bounds.width - width) / 2), y: floor((self.view.bounds.height - scrollHeight - 64) / 2), width: width, height: scrollHeight + 56)
+            panel.center = CGPoint(x: target.midX, y: target.midY)
+        }
+        for (index, icon) in self.overlayIcons.enumerated() {
+            UIView.animate(withDuration: 0.28, delay: 0.06 + Double(index) * 0.018, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.4, options: [.curveEaseOut]) {
+                icon.alpha = 1
+                icon.transform = .identity
+            }
         }
     }
 
@@ -1165,11 +1233,58 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         return self.contentView.convert(cell.iconFrame, to: self.view)
     }
 
+    private func groupView(_ groupId: String) -> UIView? {
+        for (index, cell) in self.cells.enumerated() {
+            if case let .group(id) = cell.kind, id == groupId, index < self.cellViews.count {
+                return self.cellViews[index]
+            }
+        }
+        return nil
+    }
+
     private func closeOverlay() {
+        self.closeOverlay(animated: true)
+    }
+
+    private func closeOverlay(animated: Bool) {
+        guard let overlay = self.overlay, !self.overlayClosing else {
+            if !animated {
+                self.removeOverlayNow()
+            }
+            return
+        }
+        guard animated, let panel = self.overlayPanel else {
+            self.removeOverlayNow()
+            return
+        }
+        self.overlayClosing = true
+        let source = self.overlayGroupId.flatMap { self.groupSource($0) }
+        UIView.animate(withDuration: 0.32, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
+            overlay.alpha = 0
+            if BotsFolderStoreCatalog.iphoneFoldersEnabled(), let source {
+                let scale = max(0.16, min(source.width, source.height) / max(panel.bounds.width, 1))
+                panel.transform = CGAffineTransform(scaleX: scale, y: scale)
+                panel.center = CGPoint(x: source.midX, y: source.midY)
+                panel.alpha = 0.2
+            } else {
+                panel.alpha = 0
+                panel.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+            }
+        } completion: { [weak self] _ in
+            guard let self, self.overlay === overlay else { return }
+            self.removeOverlayNow()
+        }
+    }
+
+    private func removeOverlayNow() {
+        self.overlaySourceView?.alpha = 1
+        self.overlaySourceView = nil
         self.overlay?.removeFromSuperview()
         self.overlay = nil
+        self.overlayPanel = nil
         self.overlayGroupId = nil
         self.overlayIcons.removeAll()
+        self.overlayClosing = false
     }
 
     private func overlayIcon(at point: CGPoint) -> EnginePeer? {
@@ -1348,6 +1463,8 @@ private final class BotsFolderPlateView: UIView {
     private var preview: [EnginePeer] = []
     private var shape = "compact"
     private var form = "square"
+    private var fresh = false
+    private var unread = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1377,16 +1494,18 @@ private final class BotsFolderPlateView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(context: AccountContext, presentationData: PresentationData, title: String, preview: [EnginePeer], unread: Int, shape: String, form: String, editing: Bool) {
+    func configure(context: AccountContext, presentationData: PresentationData, title: String, preview: [EnginePeer], unread: Int, shape: String, form: String, editing: Bool, fresh: Bool = false) {
         self.configuredContext = context
         self.configuredPresentation = presentationData
         self.preview = preview
         self.shape = shape
         self.form = form
+        self.fresh = fresh
+        self.unread = unread
         self.titleLabel.text = title
         applyBotsHomeTitleStyle(self.titleLabel, presentationData: presentationData)
-        self.badge.isHidden = unread <= 0
-        self.badge.text = unread > 99 ? "99+" : "\(unread)"
+        self.badge.isHidden = unread <= 0 && !fresh
+        self.badge.text = unread > 0 ? (unread > 99 ? "99+" : "\(unread)") : ""
         self.minus.isHidden = !editing
         self.setNeedsLayout()
     }
@@ -1462,9 +1581,14 @@ private final class BotsFolderPlateView: UIView {
             }
         }
         self.titleLabel.frame = CGRect(x: 4, y: plateRect.maxY + 4, width: self.bounds.width - 8, height: 16)
-        let badgeWidth = max(18, self.badge.intrinsicContentSize.width + 8)
-        self.badge.frame = CGRect(x: plateRect.maxX - badgeWidth + 2, y: plateRect.minY - 2, width: badgeWidth, height: 18)
-        self.badge.layer.cornerRadius = 9
+        if self.unread <= 0 && self.fresh {
+            self.badge.frame = CGRect(x: plateRect.maxX - 8, y: plateRect.minY - 2, width: 10, height: 10)
+            self.badge.layer.cornerRadius = 5
+        } else {
+            let badgeWidth = max(18, self.badge.intrinsicContentSize.width + 8)
+            self.badge.frame = CGRect(x: plateRect.maxX - badgeWidth + 2, y: plateRect.minY - 2, width: badgeWidth, height: 18)
+            self.badge.layer.cornerRadius = 9
+        }
         self.minus.frame = CGRect(x: plateRect.minX - 4, y: plateRect.minY - 4, width: 16, height: 16)
         self.bringSubviewToFront(self.minus)
         self.bringSubviewToFront(self.badge)
@@ -1494,6 +1618,7 @@ private final class BotsFolderIconView: UIView {
     private var configuredPresentation: PresentationData?
     private var showTitle = true
     private var unread = 0
+    private var fresh = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1520,17 +1645,18 @@ private final class BotsFolderIconView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(context: AccountContext, presentationData: PresentationData, peer: EnginePeer, unread: Int, editing: Bool, showTitle: Bool) {
+    func configure(context: AccountContext, presentationData: PresentationData, peer: EnginePeer, unread: Int, editing: Bool, showTitle: Bool, fresh: Bool = false) {
         self.peer = peer
         self.configuredContext = context
         self.configuredPresentation = presentationData
         self.showTitle = showTitle
         self.unread = unread
+        self.fresh = fresh
         self.title.text = peer.compactDisplayTitle
         applyBotsHomeTitleStyle(self.title, presentationData: presentationData)
         self.title.isHidden = !showTitle
-        self.badge.isHidden = unread <= 0
-        self.badge.text = unread > 99 ? "99+" : "\(unread)"
+        self.badge.isHidden = unread <= 0 && !fresh
+        self.badge.text = unread > 0 ? (unread > 99 ? "99+" : "\(unread)") : ""
         self.minus.isHidden = !editing
         self.setNeedsLayout()
     }
@@ -1542,9 +1668,14 @@ private final class BotsFolderIconView: UIView {
         self.avatar.frame = CGRect(x: floor((self.bounds.width - side) / 2), y: 4, width: side, height: side)
         self.avatar.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: side, height: side))
         self.title.frame = CGRect(x: 2, y: self.avatar.frame.maxY + 3, width: self.bounds.width - 4, height: 16)
-        let badgeWidth = max(18, self.badge.intrinsicContentSize.width + 8)
-        self.badge.frame = CGRect(x: self.avatar.frame.maxX - badgeWidth + 4, y: self.avatar.frame.minY - 3, width: badgeWidth, height: 18)
-        self.badge.layer.cornerRadius = 9
+        if self.unread <= 0 && self.fresh {
+            self.badge.frame = CGRect(x: self.avatar.frame.maxX - 8, y: self.avatar.frame.minY - 2, width: 10, height: 10)
+            self.badge.layer.cornerRadius = 5
+        } else {
+            let badgeWidth = max(18, self.badge.intrinsicContentSize.width + 8)
+            self.badge.frame = CGRect(x: self.avatar.frame.maxX - badgeWidth + 4, y: self.avatar.frame.minY - 3, width: badgeWidth, height: 18)
+            self.badge.layer.cornerRadius = 9
+        }
         self.minus.frame = CGRect(x: self.avatar.frame.minX - 5, y: self.avatar.frame.minY - 5, width: 16, height: 16)
         self.bringSubviewToFront(self.minus)
         self.bringSubviewToFront(self.badge)

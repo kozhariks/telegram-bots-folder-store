@@ -121,7 +121,7 @@ public final class BotsFolderStrings {
     }
 
     public static String homeScreenInfo() {
-        return t("Show bots folder as a home screen. Tap opens the Mini App, long-press opens the chat.", "Показывать папку ботов как главный экран. Нажатие открывает Mini App, долгое нажатие — чат.");
+        return t("Show bots folder as a home screen. New Mini Apps land in New. Open one and it moves to its group. Inside a group: unread, then recently opened.", "Показывать папку ботов как главный экран. Новые Mini App попадают в «Новые». После открытия приложение переходит в свою группу. В группе: сначала непрочитанные, затем недавно открытые.");
     }
 
     public static String homeScreenOn() {
@@ -198,6 +198,17 @@ public final class BotsFolderStrings {
         if ("other".equals(id)) {
             return other();
         }
+        if ("new".equals(id)) {
+            return newApps();
+        }
         return folder();
+    }
+
+    public static String newApps() {
+        return t("New", "Новые");
+    }
+
+    public static String newAppsHint() {
+        return t("Open an app and it moves to its group", "Откройте приложение — оно перейдёт в свою группу");
     }
 }

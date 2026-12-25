@@ -44,7 +44,7 @@ public enum BotsFolderStrings {
     public static var other: String { t("Other", "Другое") }
 
     public static var homeScreen: String { t("Mini App home screen", "Главный экран Mini App") }
-    public static var homeScreenInfo: String { t("Show bots folder as a home screen. Tap opens the Mini App, long-press opens the chat. Hold an empty spot to edit.", "Показывать папку ботов как главный экран. Нажатие открывает Mini App, долгое нажатие — чат. Удерживайте пустое место, чтобы редактировать.") }
+    public static var homeScreenInfo: String { t("Show bots folder as a home screen. New Mini Apps land in New. Open one and it moves to its group. Inside a group: unread, then recently opened.", "Показывать папку ботов как главный экран. Новые Mini App попадают в «Новые». После открытия приложение переходит в свою группу. В группе: сначала непрочитанные, затем недавно открытые.") }
     public static var iphoneGroups: String { t("iPhone-style groups", "Группы как на iPhone") }
     public static var iphoneGroupsInfo: String { t("Open a group by expanding it from its icon. Turn off to open the group without that motion.", "Открывать группу, раскрывая её из иконки. Выключите, чтобы открывать группу без этой анимации.") }
     public static var folderWallpaper: String { t("Folder wallpaper", "Обои папок") }
@@ -67,7 +67,11 @@ public enum BotsFolderStrings {
         case "media": return t("Media", "Медиа")
         case "utilities": return t("Utilities", "Утилиты")
         case "other": return other
+        case "new": return newApps
         default: return folder
         }
     }
+
+    public static var newApps: String { t("New", "Новые") }
+    public static var newAppsHint: String { t("Open an app and it moves to its group", "Откройте приложение — оно перейдёт в свою группу") }
 }

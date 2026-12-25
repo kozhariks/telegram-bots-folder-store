@@ -43,7 +43,15 @@ public final class BotsFolderStoreCatalog {
         public final HashMap<String, ArrayList<Long>> orders = new HashMap<>();
         public final HashSet<Long> hiddenApps = new HashSet<>();
         public final HashSet<String> hiddenGroups = new HashSet<>();
+        public final HashSet<Long> knownApps = new HashSet<>();
+        public final HashSet<Long> freshApps = new HashSet<>();
+        public final HashMap<Long, Long> openedAt = new HashMap<>();
+        public boolean knownReady;
         public boolean iphoneFolders = true;
+    }
+
+    public interface UnreadLookup {
+        int unread(long userId);
     }
 
     private static final String[][] KEYWORDS = {
@@ -56,6 +64,7 @@ public final class BotsFolderStoreCatalog {
     };
 
     private static final String[][] BUILT_IN = {
+            {"new", "New"},
             {"shopping", "Shopping"},
             {"games", "Games"},
             {"finance", "Finance"},
@@ -90,6 +99,7 @@ public final class BotsFolderStoreCatalog {
 
     public static void hideApp(long userId, State state) {
         state.hiddenApps.add(userId);
+        state.freshApps.remove(userId);
         state.overrides.remove(String.valueOf(userId));
         if (state.dock != null) {
             state.dock.remove(userId);
@@ -187,6 +197,7 @@ public final class BotsFolderStoreCatalog {
     }
 
     public static final String HOME = "home";
+    public static final String NEW = "new";
 
     public static boolean hasGroup(String groupId, State state) {
         for (Group group : groups(state)) {
@@ -232,21 +243,113 @@ public final class BotsFolderStoreCatalog {
     }
 
     public static void sortMembers(String groupId, ArrayList<TLRPC.User> members, State state) {
-        ArrayList<Long> order = state.orders.get(groupId);
-        if (order == null || order.isEmpty() || members.size() < 2) {
+        sortMembers(groupId, members, state, null);
+    }
+
+    /**
+     * Manual order stays. Apps the user has not placed yet come first.
+     * Otherwise: unread, then recently opened, then the recent-apps order, then the name.
+     */
+    public static void sortMembers(String groupId, ArrayList<TLRPC.User> members, State state, UnreadLookup unread) {
+        if (members.size() < 2) {
             return;
         }
+        final HashMap<Long, Integer> source = new HashMap<>();
+        for (int i = 0; i < members.size(); i++) {
+            source.put(members.get(i).id, i);
+        }
+        final ArrayList<Long> order = state.orders.get(groupId);
         members.sort((left, right) -> {
-            int leftIndex = order.indexOf(left.id);
-            int rightIndex = order.indexOf(right.id);
-            if (leftIndex < 0) {
-                leftIndex = Integer.MAX_VALUE;
+            if (order != null && !order.isEmpty()) {
+                int leftIndex = order.indexOf(left.id);
+                int rightIndex = order.indexOf(right.id);
+                boolean leftPlaced = leftIndex >= 0;
+                boolean rightPlaced = rightIndex >= 0;
+                if (leftPlaced && rightPlaced) {
+                    return Integer.compare(leftIndex, rightIndex);
+                }
+                if (leftPlaced != rightPlaced) {
+                    return leftPlaced ? 1 : -1;
+                }
             }
-            if (rightIndex < 0) {
-                rightIndex = Integer.MAX_VALUE;
-            }
-            return Integer.compare(leftIndex, rightIndex);
+            return compareRank(left, right, state, unread, source);
         });
+    }
+
+    private static int compareRank(TLRPC.User left, TLRPC.User right, State state, UnreadLookup unread, HashMap<Long, Integer> source) {
+        int leftUnread = unread == null ? 0 : unread.unread(left.id);
+        int rightUnread = unread == null ? 0 : unread.unread(right.id);
+        if ((leftUnread > 0) != (rightUnread > 0)) {
+            return leftUnread > 0 ? -1 : 1;
+        }
+        long leftOpened = openedAt(left.id, state);
+        long rightOpened = openedAt(right.id, state);
+        if (leftOpened != rightOpened) {
+            return Long.compare(rightOpened, leftOpened);
+        }
+        int leftSource = source.containsKey(left.id) ? source.get(left.id) : Integer.MAX_VALUE;
+        int rightSource = source.containsKey(right.id) ? source.get(right.id) : Integer.MAX_VALUE;
+        if (leftSource != rightSource) {
+            return Integer.compare(leftSource, rightSource);
+        }
+        String leftName = UserObject.getUserName(left);
+        String rightName = UserObject.getUserName(right);
+        if (leftName == null) {
+            leftName = "";
+        }
+        if (rightName == null) {
+            rightName = "";
+        }
+        return leftName.compareToIgnoreCase(rightName);
+    }
+
+    private static long openedAt(long userId, State state) {
+        Long value = state.openedAt.get(userId);
+        return value == null ? 0L : value;
+    }
+
+    public static boolean isFresh(long userId, State state) {
+        return state.freshApps.contains(userId);
+    }
+
+    public static boolean groupHasFresh(ArrayList<TLRPC.User> members, State state) {
+        for (int i = 0; i < members.size(); i++) {
+            if (isFresh(members.get(i).id, state)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** First snapshot is the current home. Later unknown bots land in New. */
+    public static boolean noteVisibleApps(ArrayList<Long> ids, State state) {
+        boolean changed = false;
+        if (!state.knownReady) {
+            for (int i = 0; i < ids.size(); i++) {
+                state.knownApps.add(ids.get(i));
+            }
+            state.knownReady = true;
+            return true;
+        }
+        for (int i = 0; i < ids.size(); i++) {
+            Long id = ids.get(i);
+            if (state.knownApps.add(id)) {
+                state.freshApps.add(id);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    public static void markOpened(long userId, State state) {
+        state.freshApps.remove(userId);
+        state.openedAt.put(userId, System.currentTimeMillis());
+        state.knownApps.add(userId);
+    }
+
+    public static void markPlaced(long userId, State state) {
+        state.freshApps.remove(userId);
+        state.knownApps.add(userId);
     }
 
     public static void setOrder(String groupId, ArrayList<Long> ids, State state) {
@@ -263,6 +366,9 @@ public final class BotsFolderStoreCatalog {
         }
         if (override != null && hasGroup(override, state)) {
             return override;
+        }
+        if (state.freshApps.contains(user.id)) {
+            return NEW;
         }
         return classify(user);
     }
@@ -357,6 +463,20 @@ public final class BotsFolderStoreCatalog {
             if (json.has("iphoneFolders")) {
                 state.iphoneFolders = json.optBoolean("iphoneFolders", true);
             }
+            state.knownReady = json.optBoolean("knownReady", false);
+            readLongSet(json.optJSONArray("knownApps"), state.knownApps);
+            readLongSet(json.optJSONArray("freshApps"), state.freshApps);
+            JSONObject opened = json.optJSONObject("openedAt");
+            if (opened != null) {
+                Iterator<String> openedKeys = opened.keys();
+                while (openedKeys.hasNext()) {
+                    String id = openedKeys.next();
+                    try {
+                        state.openedAt.put(Long.parseLong(id), opened.optLong(id));
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
             JSONArray hiddenApps = json.optJSONArray("hiddenApps");
             if (hiddenApps != null) {
                 for (int i = 0; i < hiddenApps.length(); i++) {
@@ -446,6 +566,14 @@ public final class BotsFolderStoreCatalog {
             }
             json.put("orders", orders);
             json.put("iphoneFolders", state.iphoneFolders);
+            json.put("knownReady", state.knownReady);
+            json.put("knownApps", longArray(state.knownApps));
+            json.put("freshApps", longArray(state.freshApps));
+            JSONObject openedAt = new JSONObject();
+            for (Long id : state.openedAt.keySet()) {
+                openedAt.put(String.valueOf(id), state.openedAt.get(id));
+            }
+            json.put("openedAt", openedAt);
             JSONArray hiddenApps = new JSONArray();
             for (Long id : state.hiddenApps) {
                 hiddenApps.put(id);
@@ -466,6 +594,23 @@ public final class BotsFolderStoreCatalog {
             prefs().edit().putString(key(account), json.toString()).apply();
         } catch (Exception ignored) {
         }
+    }
+
+    private static void readLongSet(JSONArray array, HashSet<Long> target) {
+        if (array == null) {
+            return;
+        }
+        for (int i = 0; i < array.length(); i++) {
+            target.add(array.optLong(i));
+        }
+    }
+
+    private static JSONArray longArray(HashSet<Long> values) {
+        JSONArray array = new JSONArray();
+        for (Long id : values) {
+            array.put(id);
+        }
+        return array;
     }
 
     private static SharedPreferences prefs() {

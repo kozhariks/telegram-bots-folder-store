@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -25,6 +26,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.animation.PathInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -96,6 +98,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private View draggedView;
     private View overlayView;
     private View overlayPanel;
+    private View overlayDim;
     private View overlaySource;
     private LinearLayout overlayRows;
     private boolean editingWhenPressStarted;
@@ -251,6 +254,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 return;
             }
             if (callback != null) {
+                noteOpened(entry.user);
                 callback.onOpenBot(entry.user);
             }
         });
@@ -268,6 +272,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
             if (!editingLayout) {
                 if (entry.type == Entry.APP && entry.user != null && callback != null) {
+                    noteOpened(entry.user);
                     callback.onOpenBotChat(entry.user);
                 }
                 return true;
@@ -627,6 +632,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                         return;
                     }
                     if (callback != null) {
+                        noteOpened(bot);
                         callback.onOpenBot(bot);
                     }
                 });
@@ -640,6 +646,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                         return true;
                     }
                     if (callback != null) {
+                        noteOpened(bot);
                         callback.onOpenBotChat(bot);
                     }
                     return true;
@@ -1082,6 +1089,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         builder.setPositiveButton(BotsFolderStrings.deleteFolder(), (dialog, which) -> {
             ArrayList<TLRPC.User> members = adapter.members(groupId);
             for (int i = 0; i < members.size(); i++) {
+                BotsFolderStoreCatalog.markPlaced(members.get(i).id, state);
                 state.overrides.put(String.valueOf(members.get(i).id), BotsFolderStoreCatalog.HOME);
             }
             BotsFolderStoreCatalog.dissolveGroup(groupId, state);
@@ -1362,6 +1370,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 return;
             }
             if (dest != null && dest.type == Entry.GROUP && dest.groupId != null) {
+                BotsFolderStoreCatalog.markPlaced(user.id, state);
                 state.overrides.put(String.valueOf(user.id), dest.groupId);
                 ArrayList<TLRPC.User> members = adapter.members(dest.groupId);
                 ArrayList<Long> order = new ArrayList<>();
@@ -1505,6 +1514,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private void placeHomeApp(TLRPC.User user, int slot) {
+        BotsFolderStoreCatalog.markPlaced(user.id, state);
         state.overrides.put(String.valueOf(user.id), BotsFolderStoreCatalog.HOME);
         ArrayList<TLRPC.User> looseApps = new ArrayList<>();
         for (int i = 0; i < adapter.apps.size(); i++) {
@@ -1615,6 +1625,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private void pinToDock(long userId) {
+        BotsFolderStoreCatalog.markPlaced(userId, state);
         if (state.dock == null) {
             state.dock = new ArrayList<>();
         }
@@ -1677,30 +1688,30 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return;
         }
         overlayClosing = true;
-        root.animate().alpha(0f).setDuration(240).start();
-        if (overlaySource != null && overlaySource.getWidth() > 0 && panel.getWidth() > 0 && BotsFolderViewHelper.isIphoneFolders()) {
-            int[] rootLoc = new int[2];
-            int[] sourceLoc = new int[2];
-            root.getLocationOnScreen(rootLoc);
-            overlaySource.getLocationOnScreen(sourceLoc);
-            float dx = sourceLoc[0] + overlaySource.getWidth() / 2f - (rootLoc[0] + panel.getLeft() + panel.getWidth() / 2f);
-            float dy = sourceLoc[1] + overlaySource.getHeight() / 2f - (rootLoc[1] + panel.getTop() + panel.getHeight() / 2f);
-            float scale = Math.max(0.18f, overlaySource.getWidth() / (float) panel.getWidth());
-            panel.animate().translationX(dx).translationY(dy).scaleX(scale).scaleY(scale).alpha(0f).setDuration(240).withEndAction(() -> {
-                if (overlayView == root) {
-                    removeOverlayNow();
-                }
-            }).start();
-        } else {
-            panel.animate().alpha(0f).setDuration(160).withEndAction(() -> {
-                if (overlayView == root) {
-                    removeOverlayNow();
-                }
-            }).start();
-        }
+        animateFolder(false, () -> {
+            if (overlayView == root) {
+                removeOverlayNow();
+            }
+        });
     }
 
+    private static final PathInterpolator FOLDER_OPEN = new PathInterpolator(0.18f, 0.9f, 0.22f, 1f);
+    private static final PathInterpolator FOLDER_CLOSE = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+
+    private ValueAnimator folderAnimator;
+    private GradientDrawable overlayGlass;
+    private float folderFromScaleX = 1f;
+    private float folderFromScaleY = 1f;
+    private float folderFromTx;
+    private float folderFromTy;
+    private float folderPlateRadius;
+    private boolean folderFromIcon;
+
     private void removeOverlayNow() {
+        if (folderAnimator != null) {
+            folderAnimator.cancel();
+            folderAnimator = null;
+        }
         if (overlayView != null) {
             overlayView.animate().cancel();
             if (overlayPanel != null) {
@@ -1710,12 +1721,19 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             overlayView = null;
         }
         overlayPanel = null;
+        overlayGlass = null;
+        overlayDim = null;
+        if (overlaySource != null) {
+            overlaySource.setAlpha(1f);
+        }
         overlaySource = null;
         overlayRows = null;
         overlayGroupId = null;
         overlayMembers.clear();
         overlayClosing = false;
         folderDragUser = null;
+        gridView.setScaleX(1f);
+        gridView.setScaleY(1f);
         if (Build.VERSION.SDK_INT >= 31) {
             gridView.setRenderEffect(null);
         }
@@ -1737,7 +1755,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         overlayMembers.addAll(adapter.members(groupId));
         Context context = getContext();
         FrameLayout root = new FrameLayout(context);
-        root.setBackgroundColor(0x33000000);
+        root.setBackgroundColor(0);
+        View dim = new View(context);
+        dim.setBackgroundColor(0x59000000);
+        dim.setAlpha(0f);
+        root.addView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlayDim = dim;
         root.setClickable(true);
         root.setClipChildren(true);
         root.setClipToPadding(true);
@@ -1746,7 +1769,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         LinearLayout panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(glassDrawable(28));
+        overlayGlass = glassDrawable(28);
+        panel.setBackground(overlayGlass);
         panel.setClickable(true);
         panel.setClipChildren(true);
         panel.setClipToPadding(true);
@@ -1761,6 +1785,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         title.setTextColor(0xFFFFFFFF);
         title.setShadowLayer(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(1), 0x99000000);
         panel.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (BotsFolderStoreCatalog.NEW.equals(groupId)) {
+            TextView hint = new TextView(context);
+            hint.setText(BotsFolderStrings.newAppsHint());
+            hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            hint.setGravity(Gravity.CENTER);
+            hint.setTextColor(0xDDFFFFFF);
+            hint.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(8), 0);
+            panel.addView(hint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         LinearLayout rows = new LinearLayout(context);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -1795,42 +1828,160 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         overlayView = root;
         overlayPanel = panel;
         addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (Build.VERSION.SDK_INT >= 31) {
-            gridView.setRenderEffect(RenderEffect.createBlurEffect(AndroidUtilities.dp(18), AndroidUtilities.dp(18), Shader.TileMode.CLAMP));
-        }
         root.setAlpha(0f);
-        root.animate().alpha(1f).setDuration(280).start();
-        panel.setAlpha(0f);
+        panel.setAlpha(1f);
         final View openSource = source;
         panel.post(() -> {
             if (overlayPanel != panel) {
                 return;
             }
-            if (openSource != null && openSource.getWidth() > 0 && panel.getWidth() > 0 && BotsFolderViewHelper.isIphoneFolders()) {
-                int[] rootLoc = new int[2];
-                int[] sourceLoc = new int[2];
-                root.getLocationOnScreen(rootLoc);
-                openSource.getLocationOnScreen(sourceLoc);
-                float dx = sourceLoc[0] + openSource.getWidth() / 2f - (rootLoc[0] + panel.getLeft() + panel.getWidth() / 2f);
-                float dy = sourceLoc[1] + openSource.getHeight() / 2f - (rootLoc[1] + panel.getTop() + panel.getHeight() / 2f);
-                float scale = Math.max(0.16f, Math.min(openSource.getWidth(), openSource.getHeight()) / (float) panel.getWidth());
-                panel.setPivotX(panel.getWidth() / 2f);
-                panel.setPivotY(panel.getHeight() / 2f);
-                panel.setScaleX(scale);
-                panel.setScaleY(scale);
-                panel.setTranslationX(dx);
-                panel.setTranslationY(dy);
-                panel.setAlpha(1f);
-                panel.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(380).start();
-            } else {
-                panel.setScaleX(1f);
-                panel.setScaleY(1f);
-                panel.setTranslationX(0f);
-                panel.setTranslationY(0f);
-                panel.setAlpha(0f);
-                panel.animate().alpha(1f).setDuration(160).start();
+            captureFolderGeometry(panel, openSource);
+            applyFolderProgress(0f);
+            animateFolder(true, null);
+        });
+    }
+
+    private void captureFolderGeometry(View panel, View source) {
+        folderFromIcon = source != null && panel.getWidth() > 0 && panel.getHeight() > 0 && BotsFolderViewHelper.isIphoneFolders();
+        panel.setPivotX(panel.getWidth() / 2f);
+        panel.setPivotY(panel.getHeight() / 2f);
+        if (!folderFromIcon) {
+            folderFromScaleX = 0.94f;
+            folderFromScaleY = 0.94f;
+            folderFromTx = 0f;
+            folderFromTy = 0f;
+            folderPlateRadius = AndroidUtilities.dp(28);
+            return;
+        }
+        int[] rootLoc = new int[2];
+        int[] sourceLoc = new int[2];
+        overlayView.getLocationOnScreen(rootLoc);
+        source.getLocationOnScreen(sourceLoc);
+        float plateLeft = sourceLoc[0];
+        float plateTop = sourceLoc[1];
+        float plateWidth = source.getWidth();
+        float plateHeight = source.getHeight();
+        folderPlateRadius = AndroidUtilities.dp(16);
+        if (source instanceof GroupFolderCell) {
+            GroupFolderCell cell = (GroupFolderCell) source;
+            plateLeft += cell.plateLeft();
+            plateTop += cell.plateTop();
+            plateWidth = Math.max(1, cell.plateWidth());
+            plateHeight = Math.max(1, cell.plateHeight());
+            folderPlateRadius = cell.plateRadius();
+        }
+        float plateCx = plateLeft + plateWidth / 2f - rootLoc[0];
+        float plateCy = plateTop + plateHeight / 2f - rootLoc[1];
+        float panelCx = panel.getLeft() + panel.getWidth() / 2f;
+        float panelCy = panel.getTop() + panel.getHeight() / 2f;
+        folderFromScaleX = Math.max(0.12f, plateWidth / panel.getWidth());
+        folderFromScaleY = Math.max(0.12f, plateHeight / panel.getHeight());
+        folderFromTx = plateCx - panelCx;
+        folderFromTy = plateCy - panelCy;
+    }
+
+    private void animateFolder(boolean opening, Runnable end) {
+        float current = opening ? 0f : 1f;
+        if (folderAnimator != null) {
+            current = (float) folderAnimator.getAnimatedValue();
+            ValueAnimator previous = folderAnimator;
+            folderAnimator = null;
+            previous.cancel();
+        }
+        final float from = current;
+        final float to = opening ? 1f : 0f;
+        folderAnimator = ValueAnimator.ofFloat(from, to);
+        folderAnimator.setDuration(opening ? 480 : 340);
+        folderAnimator.setInterpolator(opening ? FOLDER_OPEN : FOLDER_CLOSE);
+        folderAnimator.addUpdateListener(animation -> applyFolderProgress((float) animation.getAnimatedValue()));
+        folderAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean canceled;
+
+            @Override
+            public void onAnimationCancel(android.animation.Animator animation) {
+                canceled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                if (!canceled && folderAnimator == animation && end != null) {
+                    end.run();
+                }
             }
         });
+        folderAnimator.start();
+    }
+
+    private void applyFolderProgress(float t) {
+        View panel = overlayPanel;
+        View root = overlayView;
+        if (panel == null || root == null) {
+            return;
+        }
+        float clamped = Math.max(0f, Math.min(1f, t));
+        root.setAlpha(1f);
+        if (overlayDim != null) {
+            overlayDim.setAlpha(clamped);
+        }
+        float scaleX = folderFromScaleX + (1f - folderFromScaleX) * clamped;
+        float scaleY = folderFromScaleY + (1f - folderFromScaleY) * clamped;
+        if (!folderFromIcon) {
+            panel.setAlpha(clamped);
+        } else {
+            panel.setAlpha(1f);
+        }
+        panel.setScaleX(scaleX);
+        panel.setScaleY(scaleY);
+        panel.setTranslationX(folderFromTx * (1f - clamped));
+        panel.setTranslationY(folderFromTy * (1f - clamped));
+        if (overlayGlass != null) {
+            float visual = folderPlateRadius + (AndroidUtilities.dp(28) - folderPlateRadius) * clamped;
+            float scale = Math.max(0.2f, Math.min(scaleX, scaleY));
+            overlayGlass.setCornerRadius(visual / scale);
+            panel.invalidateOutline();
+        }
+        if (overlaySource != null) {
+            float hide = Math.max(0f, Math.min(1f, (clamped - 0.08f) / 0.28f));
+            overlaySource.setAlpha(1f - hide);
+        }
+        gridView.setPivotX(gridView.getWidth() / 2f);
+        gridView.setPivotY(gridView.getHeight() / 2f);
+        float gridScale = 1f - 0.045f * clamped;
+        gridView.setScaleX(gridScale);
+        gridView.setScaleY(gridScale);
+        if (Build.VERSION.SDK_INT >= 31) {
+            int blur = Math.round(AndroidUtilities.dp(16) * clamped);
+            if (blur <= 0) {
+                gridView.setRenderEffect(null);
+            } else {
+                gridView.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+            }
+        }
+        applyOverlayIconProgress(clamped);
+    }
+
+    private void applyOverlayIconProgress(float t) {
+        if (overlayRows == null) {
+            return;
+        }
+        int index = 0;
+        for (int r = 0; r < overlayRows.getChildCount(); r++) {
+            View row = overlayRows.getChildAt(r);
+            if (!(row instanceof ViewGroup)) {
+                continue;
+            }
+            ViewGroup group = (ViewGroup) row;
+            for (int c = 0; c < group.getChildCount(); c++) {
+                View icon = group.getChildAt(c);
+                float start = 0.38f + index * 0.025f;
+                float iconT = Math.max(0f, Math.min(1f, (t - start) / 0.28f));
+                icon.setAlpha(iconT);
+                float iconScale = 0.84f + 0.16f * iconT;
+                icon.setScaleX(iconScale);
+                icon.setScaleY(iconScale);
+                index++;
+            }
+        }
     }
 
     private void fillOverlayRows(int panelWidth) {
@@ -1853,6 +2004,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             AppIconCell icon = new AppIconCell(getContext());
             icon.setTag(user);
             icon.setUser(user, unreadForUser(user.id));
+            icon.setFresh(BotsFolderStoreCatalog.isFresh(user.id, state));
             if (editingLayout) {
                 icon.setEditBadge(true);
                 icon.setScaleX(0.94f);
@@ -1864,6 +2016,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
                 closeOverlay(true);
                 if (callback != null) {
+                    noteOpened(user);
                     callback.onOpenBot(user);
                 }
             });
@@ -1874,6 +2027,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
                 closeOverlay(true);
                 if (callback != null) {
+                    noteOpened(user);
                     callback.onOpenBotChat(user);
                 }
                 return true;
@@ -2109,6 +2263,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.setOnClickListener(v -> {
                 if (callback != null) {
+                    if (mine) {
+                        noteOpened(user);
+                    }
                     callback.onOpenBot(user);
                 }
             });
@@ -2394,6 +2551,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         View target = childUnder(dragged);
         if (target == null) {
+            BotsFolderStoreCatalog.markPlaced(source.user.id, state);
             state.overrides.put(String.valueOf(source.user.id), BotsFolderStoreCatalog.HOME);
             persistAndRefresh();
             return;
@@ -2405,6 +2563,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return;
         }
         if (dest.type == Entry.GROUP && dest.groupId != null) {
+            BotsFolderStoreCatalog.markPlaced(source.user.id, state);
             state.overrides.put(String.valueOf(source.user.id), dest.groupId);
             persistAndRefresh();
             return;
@@ -2412,6 +2571,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (dest.type == Entry.APP && dest.user != null && dest.user.id != source.user.id) {
             String groupId = BotsFolderStoreCatalog.newCustomGroupId();
             state.customGroups.add(new BotsFolderStoreCatalog.Group(groupId, BotsFolderStrings.folder(), true));
+            BotsFolderStoreCatalog.markPlaced(source.user.id, state);
+            BotsFolderStoreCatalog.markPlaced(dest.user.id, state);
             state.overrides.put(String.valueOf(source.user.id), groupId);
             state.overrides.put(String.valueOf(dest.user.id), groupId);
             persistAndRefresh();
@@ -2470,6 +2631,18 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
         }
         return result;
+    }
+
+    private void noteOpened(TLRPC.User user) {
+        if (user == null) {
+            return;
+        }
+        boolean wasFresh = BotsFolderStoreCatalog.isFresh(user.id, state);
+        BotsFolderStoreCatalog.markOpened(user.id, state);
+        BotsFolderStoreCatalog.save(currentAccount, state);
+        if (wasFresh && adapter != null) {
+            adapter.rebuild();
+        }
     }
 
     private int unreadForUser(long userId) {
@@ -2543,6 +2716,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     apps.add(user);
                     users.put(user.id, user);
                 }
+            }
+            ArrayList<Long> visibleIds = new ArrayList<>();
+            for (int i = 0; i < apps.size(); i++) {
+                visibleIds.add(apps.get(i).id);
+            }
+            if (BotsFolderStoreCatalog.noteVisibleApps(visibleIds, state)) {
+                BotsFolderStoreCatalog.save(currentAccount, state);
             }
             rebuild();
         }
@@ -2701,7 +2881,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     result.add(user);
                 }
             }
-            BotsFolderStoreCatalog.sortMembers(groupId, result, state);
+            BotsFolderStoreCatalog.sortMembers(groupId, result, state, BotsFolderStoreView.this::unreadForUser);
             return result;
         }
 
@@ -2764,11 +2944,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (entry.type == Entry.HEADER) {
                 ((SectionHeaderCell) holder.itemView).setTitle(entry.title);
             } else if (entry.type == Entry.GROUP) {
-                ((GroupFolderCell) holder.itemView).setGroup(entry.title, entry.preview, entry.unread, BotsFolderStoreCatalog.shape(entry.groupId, state), BotsFolderStoreCatalog.form(entry.groupId, state));
+                ((GroupFolderCell) holder.itemView).setGroup(entry.title, entry.preview, entry.unread, BotsFolderStoreCatalog.shape(entry.groupId, state), BotsFolderStoreCatalog.form(entry.groupId, state), BotsFolderStoreCatalog.groupHasFresh(entry.preview, state));
                 holder.itemView.setTranslationZ("stack".equals(BotsFolderStoreCatalog.form(entry.groupId, state)) ? AndroidUtilities.dp(2) : 0);
                 applyEditingVisual(holder.itemView, position, SystemClock.uptimeMillis());
             } else if (entry.type == Entry.APP && entry.user != null) {
                 ((AppIconCell) holder.itemView).setUser(entry.user, unreadForUser(entry.user.id));
+                ((AppIconCell) holder.itemView).setFresh(BotsFolderStoreCatalog.isFresh(entry.user.id, state));
                 applyEditingVisual(holder.itemView, position, SystemClock.uptimeMillis());
             }
         }
@@ -2998,6 +3179,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         private final RectF plateRect = new RectF();
         private final Paint platePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int unreadCount;
+        private boolean freshMark;
         private String shape = "compact";
         private String form = "square";
         private int stackRows = 1;
@@ -3063,8 +3245,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
 
         void setGroup(String title, ArrayList<TLRPC.User> preview, int unread, String shape, String form) {
+            setGroup(title, preview, unread, shape, form, false);
+        }
+
+        void setGroup(String title, ArrayList<TLRPC.User> preview, int unread, String shape, String form, boolean fresh) {
             applyTheme();
             unreadCount = unread;
+            freshMark = fresh;
             this.shape = shape == null ? "compact" : shape;
             this.form = form == null ? "square" : form;
             stackRows = 1;
@@ -3203,6 +3390,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 editBadgePaint.setStyle(Paint.Style.FILL);
             }
             if (unreadCount <= 0) {
+                if (freshMark) {
+                    badgePaint.setColor(0xFF2AABEE);
+                    canvas.drawCircle(plate.getRight() - AndroidUtilities.dp(4), plate.getTop() + AndroidUtilities.dp(4), AndroidUtilities.dp(5), badgePaint);
+                    badgePaint.setColor(Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider));
+                }
                 return;
             }
             String text = unreadCount > 99 ? "99+" : String.valueOf(unreadCount);
@@ -3260,6 +3452,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         private final TextPaint badgeTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF badgeRect = new RectF();
         private int unreadCount;
+        private boolean freshMark;
         private long userId;
         private boolean editBadge;
         private final Paint editBadgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -3326,6 +3519,14 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             invalidate();
         }
 
+        void setFresh(boolean fresh) {
+            if (freshMark == fresh) {
+                return;
+            }
+            freshMark = fresh;
+            invalidate();
+        }
+
         void setUser(TLRPC.User user, int unread) {
             applyTheme();
             unreadCount = unread;
@@ -3384,7 +3585,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 canvas.drawLine(cx - AndroidUtilities.dp(3), cy, cx + AndroidUtilities.dp(3), cy, editBadgePaint);
                 editBadgePaint.setStyle(Paint.Style.FILL);
             }
-            if (unreadCount <= 0 || imageView.getVisibility() != View.VISIBLE) {
+            if (imageView.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            if (unreadCount <= 0) {
+                if (freshMark) {
+                    badgePaint.setColor(0xFF2AABEE);
+                    canvas.drawCircle(imageView.getRight() - AndroidUtilities.dp(3), imageView.getTop() + AndroidUtilities.dp(3), AndroidUtilities.dp(5), badgePaint);
+                    badgePaint.setColor(Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider));
+                }
                 return;
             }
             String text = unreadCount > 99 ? "99+" : String.valueOf(unreadCount);

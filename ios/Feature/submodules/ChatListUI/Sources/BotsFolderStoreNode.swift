@@ -2099,7 +2099,7 @@ private final class BotsHomeWallpaperPickSession: NSObject, UIImagePickerControl
                 motion: BotsFolderStoreHelper.isWallpaperMotion(),
                 tone: BotsFolderStoreHelper.wallpaperTone()
             )
-            self?.node?.reloadWallpaper()
+            self?.node?.refreshAppearance()
         }
     }
 }

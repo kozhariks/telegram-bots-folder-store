@@ -160,12 +160,12 @@ public final class BotsFolderStoreCatalog {
         return 1;
     }
 
-    /** Vertical plate height in home-grid cells: 2, 3 or 4. */
+    /** Vertical plate height in home-grid cells. A large or XXL square covers two rows. */
     public static int stackRows(String groupId, int memberCount, State state) {
-        if (!"stack".equals(form(groupId, state))) {
-            return 1;
-        }
         String shape = shape(groupId, state);
+        if (!"stack".equals(form(groupId, state))) {
+            return "large".equals(shape) || "xxl".equals(shape) ? 2 : 1;
+        }
         return "xxl".equals(shape) ? 4 : "large".equals(shape) ? 3 : 2;
     }
 

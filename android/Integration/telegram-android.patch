@@ -20,7 +20,7 @@ index c986ae7d6..24500658f 100644
          public RecyclerListViewScroller scroller;
          private LinearLayoutManager layoutManager;
          private DialogsAdapter dialogsAdapter;
-@@ -519,6 +523,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -519,6 +523,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      private boolean storyHintShown;
      private FragmentFloatingButton floatingButton3;
      private FragmentFloatingButton floatingButtonStories;
@@ -29,6 +29,7 @@ index c986ae7d6..24500658f 100644
 +    private View folderWallpaperScrim;
 +    private boolean botsStoreChromeActive;
 +    private org.telegram.ui.ActionBar.ActionBarMenuItem botsHomeSettingsItem;
++    private org.telegram.ui.ActionBar.ActionBarMenuItem botsHomeDoneItem;
 +    private boolean botsAppSearch;
 +    private boolean botsChromeSwipe;
 +    private boolean botsChromeOffsetSaved;
@@ -386,7 +387,7 @@ index c986ae7d6..24500658f 100644
  
          dialogsActivityStatusLayout = new DialogsActivityStatusLayout(context);
          // contentView.addView(dialogsActivityStatusLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
-@@ -6777,6 +6921,454 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -6777,6 +6921,496 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          viewPages[a].dialogsAdapter.setDialogsType(viewPages[a].dialogsType);
          viewPages[a].layoutManager.scrollToPositionWithOffset(viewPages[a].dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && viewPages[a].archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0, (int) scrollYOffset);
          checkListLoad(viewPages[a]);
@@ -423,6 +424,7 @@ index c986ae7d6..24500658f 100644
 +                // Keep the search field where it already sits, the same place the home screen uses.
 +                checkUi_searchFieldVisibility();
 +                updateBotsHomeSettingsButton();
++                updateBotsHomeEditChrome();
 +            }
 +
 +            @Override
@@ -592,6 +594,40 @@ index c986ae7d6..24500658f 100644
 +                    child.setTag(null);
 +                    child.setVisibility(View.VISIBLE);
 +                }
++            }
++        }
++        updateBotsHomeEditChrome();
++    }
++
++    private void updateBotsHomeEditChrome() {
++        if (actionBar == null) {
++            return;
++        }
++        final boolean editing = isBotsFolderStoreVisible() && viewPages[0] != null && viewPages[0].botsStoreView != null && viewPages[0].botsStoreView.isEditing();
++        org.telegram.ui.ActionBar.ActionBarMenu menu = actionBar.createMenu();
++        if (menu != null && botsHomeDoneItem == null) {
++            botsHomeDoneItem = menu.addItem(-9102, BotsFolderStrings.done());
++            botsHomeDoneItem.setOnClickListener(v -> {
++                if (viewPages[0] != null && viewPages[0].botsStoreView != null) {
++                    viewPages[0].botsStoreView.setEditing(false);
++                }
++            });
++        }
++        if (botsHomeDoneItem != null) {
++            botsHomeDoneItem.setText(BotsFolderStrings.done());
++            botsHomeDoneItem.setVisibility(editing ? View.VISIBLE : View.GONE);
++        }
++        if (editing) {
++            if (searchItem != null) {
++                searchItem.setVisibility(View.GONE);
++            }
++            if (optionsItem != null) {
++                optionsItem.setVisibility(View.GONE);
++            }
++        } else {
++            checkUi_itemOptionsVisibility();
++            if (searchItem != null && initialDialogsType != DIALOGS_TYPE_BOT_REQUEST_PEER) {
++                searchItem.setVisibility(View.GONE);
 +            }
 +        }
 +    }
@@ -985,7 +1021,7 @@ index c986ae7d6..24500658f 100644
          if (mainTabsActivityController != null) {
              mainTabsActivityController.setTabsVisible(mainTabsVisible);
          }
-@@ -13979,7 +14615,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -13979,7 +14615,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          final float factor1 = (1f - actionModeVisible) * (1f - animatorDoneButtonVisible.getFloatValue());
          final float factor2 = Math.max(searchFieldVisible, alphaByScrollOffset * (1f - getRightSlidingProgress()));
  
@@ -993,13 +1029,16 @@ index c986ae7d6..24500658f 100644
 +        float alpha = factor0 * factor1 * factor2;
 +        if (isBotsFolderStoreVisible() && viewPages[0].botsStoreView.isEditing()) {
 +            alpha = 0f;
++            if (searchItem != null) {
++                searchItem.setVisibility(View.GONE);
++            }
 +        }
  
          fragmentSearchField.setAlpha(alpha);
          fragmentSearchField.setVisibility(alpha > 0 ? View.VISIBLE : View.GONE);
 @@ -13991,8 +14630,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      }
- 
+
      private void checkUi_searchFieldHint() {
 +        if (fragmentSearchField == null || fragmentSearchField.editText == null) {
 +            return;
@@ -1010,6 +1049,30 @@ index c986ae7d6..24500658f 100644
  
          fragmentSearchField.editText.setContentDescription(hint);
          fragmentSearchField.editText.setHint(hint);
+@@ -14022,5 +14664,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         final float factor2 = 1f - getRightSlidingProgress();
+         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
+         final float factor = factor1 * factor2 * factor3;
++        if (isBotsFolderStoreVisible() && viewPages[0] != null && viewPages[0].botsStoreView != null && viewPages[0].botsStoreView.isEditing()) {
++            if (optionsItem != null) {
++                optionsItem.setVisibility(View.GONE);
++            }
++            return;
++        }
+         FragmentFloatingButton.setAnimatedVisibility(optionsItem, factor);
+     }
+@@ -14036,5 +14684,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         final float factor1 = animatorSearchButtonVisible.getFloatValue();
+         final float factor2 = 1f - getRightSlidingProgress();
+         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
+         final float factor = factor0 * factor1 * factor2 * factor3;
++        if (isBotsFolderStoreVisible() && viewPages[0] != null && viewPages[0].botsStoreView != null && viewPages[0].botsStoreView.isEditing()) {
++            if (searchItem != null) {
++                searchItem.setVisibility(View.GONE);
++            }
++            return;
++        }
+         FragmentFloatingButton.setAnimatedVisibility(searchItem, factor);
 @@ -14211,6 +14853,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                      viewPages[i].listView.setPadding(0, viewPages[i].listView.topPadding, 0, listPaddingBottom);
                  }

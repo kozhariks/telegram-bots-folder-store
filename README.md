@@ -13,7 +13,7 @@ A bots-only chat folder can show a **home screen of Mini Apps**.
 * Groups: New, Shopping, Games, Finance, Services, Media, Utilities, Other  
 * A Mini App that appears after the first home screen lands in **New**. Opening it moves it into the group matched by its name, or into Other. Dragging it files it immediately.  
 * Inside a group the order is: apps you arranged, then unread, then recently opened, then recently used.  
-* A group grows out of its folder icon and folds back into it. The home screen eases back and blurs while the group is open. **Settings → iPhone-style groups** turns that motion off  
+* A group grows out of its folder icon and folds back into it. The open grid appears after the plate has opened, and a drag anywhere inside the group scrolls the apps. The home screen eases back and blurs while the group is open. **Settings → iPhone-style groups** turns that motion off  
 * The dock holds up to 5 pinned apps. With fewer than four apps, the icons spread from the center across the bar.  
 * Unread badges on icons and groups  
 * Toggle in settings (on by default)
@@ -30,7 +30,7 @@ Ready-to-try builds (sideload / install — not App Store / Play Store):
 
 | Platform | File | Release |
 |---|---|---|
-| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.32/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.32](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.32) |
+| **Android** | [Telegram-bots-folder-android-13.4.6.apk](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.4.33/Telegram-bots-folder-android-13.4.6.apk) *(13.4.6, debug)* | [v0.4.33](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.4.33) |
 | **iOS** | [Telegram-bots-folder.ipa](https://github.com/kozhariks/telegram-bots-folder-store/releases/download/v0.1.0-ios-109/Telegram-bots-folder.ipa) *(13.2 release_arm64, fake-codesigned, 78 MB)* | [v0.1.0-ios-109](https://github.com/kozhariks/telegram-bots-folder-store/releases/tag/v0.1.0-ios-109) |
 
 **All releases:** https://github.com/kozhariks/telegram-bots-folder-store/releases  

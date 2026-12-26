@@ -4799,6 +4799,10 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         return self.botsHomeEditing && self.botsHomeIsVisible()
     }
 
+    public func finishBotsHomeEditing() {
+        self.chatListDisplayNode.currentBotsStore?.setEditing(false)
+    }
+
     public func botsHomeEditingChanged(_ editing: Bool) {
         self.botsHomeEditing = editing
         if editing && self.botsAppSearch {
@@ -7520,7 +7524,7 @@ private final class ChatListLocationContext {
                         self.rightButton = NavigationBarComponent.Button(id: "bots-done",
                             content: .text(title: BotsFolderStrings.done, isBold: true),
                             action: { [weak self] _ in
-                                self?.parentController?.chatListDisplayNode.currentBotsStore?.setEditing(false)
+                                self?.parentController?.finishBotsHomeEditing()
                             }
                         )
                     } else {

@@ -41,6 +41,7 @@ public final class BotsFolderStoreCatalog {
         public final HashMap<String, String> forms = new HashMap<>();
         public final HashMap<String, String> titles = new HashMap<>();
         public final HashMap<String, ArrayList<Long>> orders = new HashMap<>();
+        public final ArrayList<String> homeLayout = new ArrayList<>();
         public final HashSet<Long> hiddenApps = new HashSet<>();
         public final HashSet<String> hiddenGroups = new HashSet<>();
         public final HashSet<Long> knownApps = new HashSet<>();
@@ -495,6 +496,15 @@ public final class BotsFolderStoreCatalog {
                     }
                 }
             }
+            JSONArray homeLayout = json.optJSONArray("homeLayout");
+            if (homeLayout != null) {
+                for (int i = 0; i < homeLayout.length(); i++) {
+                    String token = homeLayout.optString(i);
+                    if (!TextUtils.isEmpty(token)) {
+                        state.homeLayout.add(token);
+                    }
+                }
+            }
             JSONObject orders = json.optJSONObject("orders");
             if (orders != null) {
                 Iterator<String> orderKeys = orders.keys();
@@ -568,6 +578,11 @@ public final class BotsFolderStoreCatalog {
                 orders.put(id, list);
             }
             json.put("orders", orders);
+            JSONArray homeLayout = new JSONArray();
+            for (int i = 0; i < state.homeLayout.size(); i++) {
+                homeLayout.put(state.homeLayout.get(i));
+            }
+            json.put("homeLayout", homeLayout);
             json.put("iphoneFolders", state.iphoneFolders);
             json.put("knownReady", state.knownReady);
             json.put("knownApps", longArray(state.knownApps));

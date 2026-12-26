@@ -661,6 +661,16 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         }
     }
 
+    private func dockColumns(_ shownCount: Int) -> Int {
+        if shownCount <= 0 {
+            return 4
+        }
+        if shownCount < 4 {
+            return shownCount
+        }
+        return min(Self.dockLimit, shownCount)
+    }
+
     private func layoutDock() {
         let keys = self.dockKeys()
         var shown = keys
@@ -669,7 +679,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             let insert = max(0, min(self.dockInsertIndex, shown.count))
             shown.insert("", at: insert)
         }
-        let columns = shown.count > 4 ? 5 : 4
+        let columns = self.dockColumns(shown.count)
         let width = self.dock.bounds.width
         let inner = max(1, width - 16)
         let cell = max(1, inner / CGFloat(columns))
@@ -746,6 +756,14 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     @objc private func toggleIphoneGroups(_ sender: UISwitch) {
         BotsFolderStoreCatalog.setIphoneFoldersEnabled(sender.isOn)
         self.rebuild()
+        self.layoutDock()
+        if self.editingLayout {
+            self.editBar.isHidden = false
+            self.view.bringSubviewToFront(self.editBar)
+            if let sheet = self.effectsSheet {
+                self.view.bringSubviewToFront(sheet)
+            }
+        }
     }
 
     @objc private func openWallpaperFromEdit() {
@@ -1154,14 +1172,26 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         let saved = self.state.orders["home-layout"] ?? []
         var layout: [String] = []
         var seen = Set<String>()
-        for token in saved where byToken[token] != nil && seen.insert(token).inserted {
-            layout.append(token)
+        for token in saved {
+            if token.isEmpty {
+                layout.append("")
+            } else if byToken[token] != nil && seen.insert(token).inserted {
+                layout.append(token)
+            } else if !seen.contains(token) {
+                layout.append("")
+            }
         }
         for token in fallback where seen.insert(token).inserted {
             layout.append(token)
         }
+        while layout.last == "" { layout.removeLast() }
         self.state.orders["home-layout"] = layout
-        return layout.compactMap { byToken[$0] }
+        return layout.map { token in
+            if token.isEmpty {
+                return (.spacer, 1, 1)
+            }
+            return byToken[token] ?? (.spacer, 1, 1)
+        }
     }
 
     private func placeHomeToken(_ token: String, at point: CGPoint) {
@@ -1174,31 +1204,52 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             self.settleGroupId = String(token.dropFirst(2))
         }
         var layout = self.state.orders["home-layout"] ?? []
-        layout.removeAll { $0 == token }
-        let insert = self.homeInsertIndex(at: point, moving: token, layout: layout)
-        layout.insert(token, at: max(0, min(insert, layout.count)))
+        let from = layout.firstIndex(of: token)
+        var target = self.homeLayoutIndex(at: point)
+        if let from {
+            layout[from] = ""
+        }
+        if target < 0 {
+            target = layout.count
+        }
+        while layout.count <= target {
+            layout.append("")
+        }
+        let displaced = layout[target]
+        if let from, target == from {
+            layout[from] = token
+        } else if displaced.isEmpty || displaced == token {
+            layout[target] = token
+        } else if let from {
+            layout[target] = token
+            layout[from] = displaced
+        } else {
+            layout.insert(token, at: target)
+        }
+        while layout.last == "" { layout.removeLast() }
         self.state.orders["home-layout"] = layout
         self.persist()
     }
 
-    private func homeInsertIndex(at point: CGPoint, moving: String, layout: [String]) -> Int {
-        guard let cell = self.homeCell(at: point) else { return layout.count }
-        if let token = self.homeToken(cell.kind), token != moving, let index = layout.firstIndex(of: token) {
-            return index
+    private func homeLayoutIndex(at point: CGPoint) -> Int {
+        guard let cell = self.homeCell(at: point) else {
+            return self.state.orders["home-layout"]?.count ?? 0
         }
         let ordered = self.cells.sorted { left, right in
             if left.row != right.row { return left.row < right.row }
             return left.column < right.column
         }
-        guard let start = ordered.firstIndex(where: { $0.row == cell.row && $0.column == cell.column }) else {
-            return layout.count
-        }
-        for candidate in ordered[(start + 1)...] {
-            if let token = self.homeToken(candidate.kind), token != moving, let index = layout.firstIndex(of: token) {
+        var index = 0
+        for candidate in ordered {
+            if candidate.row == cell.row && candidate.column == cell.column {
                 return index
             }
+            if case .hold = candidate.kind {
+                continue
+            }
+            index += 1
         }
-        return layout.count
+        return self.state.orders["home-layout"]?.count ?? 0
     }
 
     private func beginGroupDrag(_ groupId: String, at point: CGPoint) {
@@ -1395,7 +1446,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
     private func dockIndex(at x: CGFloat) -> Int {
         let keys = self.dockKeys()
-        let columns = keys.count >= 4 ? min(Self.dockLimit, keys.count + (keys.count < Self.dockLimit ? 1 : 0)) : 4
+        let columns = self.dockColumns(keys.count + (self.dockInsertIndex >= 0 && keys.count < Self.dockLimit ? 1 : 0))
         let inner = max(1, self.dock.bounds.width - 16)
         let cell = max(1, inner / CGFloat(max(1, columns)))
         let gap = max(0, (inner - cell * CGFloat(columns)) / 2)

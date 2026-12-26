@@ -111,6 +111,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private View overlaySource;
     private LinearLayout overlayRows;
     private boolean editingWhenPressStarted;
+    private boolean sheetGesture;
     private boolean editHoldArmed;
     private float editHoldX;
     private float editHoldY;
@@ -171,7 +172,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
-                if (editingLayout && overlayView == null && effectsSheet == null && !touchOnHomeIcon(e.getX(), e.getY())) {
+                if (editingLayout && overlayView == null && effectsSheet == null && !sheetGesture && !touchOnHomeIcon(e.getX(), e.getY())) {
                     setEditing(false);
                 }
                 return false;
@@ -667,7 +668,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             int insert = Math.max(0, Math.min(dockInsertIndex, shown.size()));
             shown.add(insert, 0L);
         }
-        int columns = shown.size() > 4 ? 5 : 4;
+        int columns = dockColumns(shown.size());
         cell = Math.max(1, inner / columns);
         gap = Math.max(0, (inner - cell * columns) / 2);
         int slot = 0;
@@ -723,6 +724,16 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
     }
 
+    private int dockColumns(int shownCount) {
+        if (shownCount <= 0) {
+            return 4;
+        }
+        if (shownCount < 4) {
+            return shownCount;
+        }
+        return Math.min(DOCK_LIMIT, shownCount);
+    }
+
     private boolean draggingDockApp() {
         return homeDragUser != null || extractingUser != null;
     }
@@ -775,10 +786,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         applyEditingVisuals();
         removeCallbacks(editMotion);
         if (doneView != null) {
-            doneView.setVisibility(editingLayout ? VISIBLE : GONE);
-            if (editingLayout) {
-                doneView.bringToFront();
-            }
+            doneView.setVisibility(GONE);
         }
         if (settingsView != null) {
             settingsView.setVisibility(GONE);
@@ -891,6 +899,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         panel.addView(toggleRow(BotsFolderStrings.iphoneGroups(), BotsFolderViewHelper.isIphoneFolders(), () -> {
             BotsFolderViewHelper.toggleIphoneFolders();
             adapter.rebuild();
+            restoreEditChrome();
             if (callback != null) {
                 callback.onHomeAppearanceChanged();
             }
@@ -961,6 +970,24 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (effectsSheet != null) {
             removeView(effectsSheet);
             effectsSheet = null;
+        }
+        restoreEditChrome();
+    }
+
+    private void restoreEditChrome() {
+        if (!editingLayout) {
+            return;
+        }
+        if (editBar != null) {
+            editBar.setVisibility(openGroupId == null && !searchActive ? VISIBLE : GONE);
+            editBar.bringToFront();
+        }
+        layoutDock();
+        if (editBar != null && editBar.getVisibility() == VISIBLE) {
+            editBar.bringToFront();
+        }
+        if (effectsSheet != null) {
+            effectsSheet.bringToFront();
         }
     }
 
@@ -1186,6 +1213,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             editingWhenPressStarted = editingLayout;
+            sheetGesture = effectsSheet != null;
             armEditHold(ev);
         } else if (ev.getAction() == MotionEvent.ACTION_MOVE && editHoldArmed) {
             float dx = ev.getX() - editHoldX;
@@ -1469,9 +1497,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
     private int dockIndexAt(float x) {
         ArrayList<Long> dock = dockIds();
-        int columns = dock.size() >= 4 ? Math.min(DOCK_LIMIT, dock.size() + (dock.size() < DOCK_LIMIT ? 1 : 0)) : 4;
+        int columns = dockColumns(dock.size() + (dockInsertIndex >= 0 && dock.size() < DOCK_LIMIT ? 1 : 0));
         if (columns < 1) {
-            columns = 4;
+            columns = 1;
         }
         int width = dockView.getWidth() > 0 ? dockView.getWidth() : AndroidUtilities.displaySize.x - AndroidUtilities.dp(24);
         int inner = Math.max(1, width - dockView.getPaddingLeft() - dockView.getPaddingRight());
@@ -1552,8 +1580,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         HashSet<String> seen = new HashSet<>();
         for (int i = 0; i < state.homeLayout.size(); i++) {
             String token = state.homeLayout.get(i);
-            if (byToken.containsKey(token) && seen.add(token)) {
+            if (token == null || token.length() == 0) {
+                layout.add("");
+            } else if (byToken.containsKey(token) && seen.add(token)) {
                 layout.add(token);
+            } else if (!seen.contains(token)) {
+                // The item left the home screen. Keep the cell so the hole stays.
+                layout.add("");
             }
         }
         for (int i = 0; i < fallback.size(); i++) {
@@ -1562,11 +1595,19 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 layout.add(token);
             }
         }
+        while (!layout.isEmpty() && layout.get(layout.size() - 1).length() == 0) {
+            layout.remove(layout.size() - 1);
+        }
         state.homeLayout.clear();
         state.homeLayout.addAll(layout);
         ArrayList<Entry> ordered = new ArrayList<>();
         for (int i = 0; i < layout.size(); i++) {
-            ordered.add(byToken.get(layout.get(i)));
+            String token = layout.get(i);
+            if (token.length() == 0) {
+                ordered.add(new Entry(Entry.SPACER));
+            } else {
+                ordered.add(byToken.get(token));
+            }
         }
         return ordered;
     }
@@ -1594,12 +1635,31 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
         }
         ArrayList<String> layout = new ArrayList<>(state.homeLayout);
-        layout.remove(token);
-        int insert = homeInsertIndex(x, y, token);
-        if (insert < 0 || insert > layout.size()) {
-            insert = layout.size();
+        int from = layout.indexOf(token);
+        int target = homeLayoutIndexAt(x, y);
+        if (from >= 0) {
+            layout.set(from, "");
         }
-        layout.add(insert, token);
+        if (target < 0) {
+            target = layout.size();
+        }
+        while (layout.size() <= target) {
+            layout.add("");
+        }
+        String displaced = layout.get(target);
+        if (from >= 0 && target == from) {
+            layout.set(from, token);
+        } else if (displaced == null || displaced.length() == 0 || displaced.equals(token)) {
+            layout.set(target, token);
+        } else if (from >= 0) {
+            layout.set(target, token);
+            layout.set(from, displaced);
+        } else {
+            layout.add(target, token);
+        }
+        while (!layout.isEmpty() && layout.get(layout.size() - 1).length() == 0) {
+            layout.remove(layout.size() - 1);
+        }
         state.homeLayout.clear();
         state.homeLayout.addAll(layout);
         if (token != null && token.startsWith("a:")) {
@@ -1618,7 +1678,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
     }
 
-    private int homeInsertIndex(float x, float y, String movingToken) {
+    private int homeLayoutIndexAt(float x, float y) {
         View child = homeCellAt(x, y);
         if (child == null) {
             return state.homeLayout.size();
@@ -1628,25 +1688,24 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return state.homeLayout.size();
         }
         Entry dest = adapter.getEntry(position);
-        String destToken = homeToken(dest);
         if (dest != null && dest.type == Entry.HOLD) {
             Entry group = groupForHold(dest);
-            destToken = group == null ? null : "g:" + group.groupId;
-        }
-        ArrayList<String> layout = new ArrayList<>(state.homeLayout);
-        layout.remove(movingToken);
-        if (destToken != null && !destToken.equals(movingToken)) {
-            int index = layout.indexOf(destToken);
-            return index < 0 ? layout.size() : index;
-        }
-        for (int i = position + 1; i < adapter.entries.size(); i++) {
-            String next = homeToken(adapter.entries.get(i));
-            if (next != null && !next.equals(movingToken)) {
-                int index = layout.indexOf(next);
-                return index < 0 ? layout.size() : index;
+            if (group != null && group.groupId != null) {
+                int groupIndex = state.homeLayout.indexOf("g:" + group.groupId);
+                if (groupIndex >= 0) {
+                    return groupIndex;
+                }
             }
         }
-        return layout.size();
+        int index = 0;
+        for (int i = 0; i < position && i < adapter.entries.size(); i++) {
+            Entry entry = adapter.entries.get(i);
+            if (entry != null && entry.type == Entry.HOLD) {
+                continue;
+            }
+            index++;
+        }
+        return index;
     }
 
     private void beginHomeGroupDrag(String groupId, View source) {

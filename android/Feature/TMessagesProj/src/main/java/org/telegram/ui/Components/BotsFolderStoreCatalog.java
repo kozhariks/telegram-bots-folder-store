@@ -500,7 +500,7 @@ public final class BotsFolderStoreCatalog {
             if (homeLayout != null) {
                 for (int i = 0; i < homeLayout.length(); i++) {
                     String token = homeLayout.optString(i);
-                    if (!TextUtils.isEmpty(token)) {
+                    if (token != null) {
                         state.homeLayout.add(token);
                     }
                 }

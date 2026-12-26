@@ -121,7 +121,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private var editHoldPoint = CGPoint.zero
     private var pressStartedEditing = false
     private var dragKey: String?
-    private var dragGhost: BotsFolderIconView?
+    private var dragGroupId: String?
+    private var dragGhost: UIView?
     private var dragStart = CGPoint.zero
     private var dragMoved = false
     private var dragFromEdit = false
@@ -473,19 +474,18 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             groups.append((.group(group.id), BotsFolderStoreCatalog.span(for: group.id, state: self.state), BotsFolderStoreCatalog.stackRows(for: group.id, state: self.state)))
         }
 
-        let slots = self.homeSlots()
-        var shown = slots.count
-        if self.editingLayout {
-            while shown % Self.columns != 0 { shown += 1 }
-            shown += Self.columns
+        for item in self.looseApps() {
+            if !groups.contains(where: { if case let .app(key) = $0.0 { return key == item.key }; return false }) {
+                groups.append((.app(item.key), 1, 1))
+            }
         }
-        var loose: [(CellKind, Int, Int)] = []
-        for index in 0 ..< shown {
-            let key = index < slots.count ? slots[index] : ""
-            if key.isEmpty || self.item(for: key) == nil {
+        var loose = self.orderedHomeItems(groups)
+        if self.editingLayout {
+            var extra = Self.columns - (loose.count % Self.columns)
+            if extra == Self.columns { extra = 0 }
+            extra += Self.columns
+            for _ in 0 ..< extra {
                 loose.append((.spacer, 1, 1))
-            } else {
-                loose.append((.app(key), 1, 1))
             }
         }
 
@@ -514,7 +514,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         }
 
         var placed: [(CellKind, Int, Int, Int)] = []
-        for item in groups + loose {
+        for item in loose {
             let slot = firstFit(span: item.1, rows: item.2)
             let needed = slot + (item.2 - 1) * Self.columns + item.1
             while occupied.count < needed { occupied.append(nil) }
@@ -550,6 +550,23 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                 }())
             }
             let cell = Cell(kind: entry.0, column: entry.1, row: entry.2, span: entry.3, rows: rows, frame: frame, iconFrame: iconFrame)
+            self.cells.append(cell)
+            if let view = self.view(for: cell) {
+                view.frame = frame
+                self.contentView.addSubview(view)
+                self.cellViews.append(view)
+            }
+        }
+        for index in 0 ..< occupied.count where occupied[index] == nil {
+            let column = index % Self.columns
+            let row = index / Self.columns
+            let frame = CGRect(
+                x: Self.inset + CGFloat(column) * columnWidth,
+                y: CGFloat(row) * Self.cellHeight,
+                width: columnWidth,
+                height: Self.cellHeight
+            )
+            let cell = Cell(kind: .spacer, column: column, row: row, span: 1, rows: 1, frame: frame, iconFrame: frame)
             self.cells.append(cell)
             if let view = self.view(for: cell) {
                 view.frame = frame
@@ -895,16 +912,17 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
                 self.beginDrag(key: BotsFolderStoreCatalog.peerKey(peer.id), fromDock: self.dockPeer(at: point) != nil, at: point)
                 return
             }
-            if self.editingLayout, self.pressStartedEditing, let groupId = self.groupId(at: point) {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                self.showShapeSheet(groupId)
+            if let groupId = self.groupId(at: point) {
+                self.beginGroupDrag(groupId, at: point)
             }
         case .changed:
-            if self.dragKey != nil {
+            if self.dragKey != nil || self.dragGroupId != nil {
                 self.moveDrag(to: point)
             }
         case .ended, .cancelled, .failed:
-            if self.dragKey != nil {
+            if self.dragGroupId != nil {
+                self.finishGroupDrag(at: point)
+            } else if self.dragKey != nil {
                 self.finishDrag(at: point)
             }
         default:
@@ -1035,8 +1053,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             self.persist()
             return
         }
-        if let slot = self.homeSlot(at: point) {
-            self.placeHomeApp(item, slot: slot)
+        if self.homeCell(at: point) != nil {
+            self.placeHomeToken("a:" + item.key, at: point)
             return
         }
         if BotsFolderStoreCatalog.groupId(for: item.peer, state: self.state) == BotsFolderStoreCatalog.home {
@@ -1070,6 +1088,116 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         BotsFolderStoreCatalog.setOrder(BotsFolderStoreCatalog.home, ids: slots, state: &self.state)
         self.settleKey = item.key
         self.persist()
+    }
+
+    private func homeToken(_ kind: CellKind) -> String? {
+        switch kind {
+        case let .group(groupId):
+            return "g:" + groupId
+        case let .app(key):
+            return "a:" + key
+        case .spacer, .hold:
+            return nil
+        }
+    }
+
+    private func orderedHomeItems(_ available: [(CellKind, Int, Int)]) -> [(CellKind, Int, Int)] {
+        var byToken: [String: (CellKind, Int, Int)] = [:]
+        var fallback: [String] = []
+        for item in available {
+            guard let token = self.homeToken(item.0), byToken[token] == nil else { continue }
+            byToken[token] = item
+            fallback.append(token)
+        }
+        let saved = self.state.orders["home-layout"] ?? []
+        var layout: [String] = []
+        var seen = Set<String>()
+        for token in saved where byToken[token] != nil && seen.insert(token).inserted {
+            layout.append(token)
+        }
+        for token in fallback where seen.insert(token).inserted {
+            layout.append(token)
+        }
+        self.state.orders["home-layout"] = layout
+        return layout.compactMap { byToken[$0] }
+    }
+
+    private func placeHomeToken(_ token: String, at point: CGPoint) {
+        if token.hasPrefix("a:") {
+            let key = String(token.dropFirst(2))
+            BotsFolderStoreCatalog.markPlaced(key, state: &self.state)
+            self.state.overrides[key] = BotsFolderStoreCatalog.home
+            self.settleKey = key
+        } else if token.hasPrefix("g:") {
+            self.settleGroupId = String(token.dropFirst(2))
+        }
+        var layout = self.state.orders["home-layout"] ?? []
+        layout.removeAll { $0 == token }
+        let insert = self.homeInsertIndex(at: point, moving: token, layout: layout)
+        layout.insert(token, at: max(0, min(insert, layout.count)))
+        self.state.orders["home-layout"] = layout
+        self.persist()
+    }
+
+    private func homeInsertIndex(at point: CGPoint, moving: String, layout: [String]) -> Int {
+        guard let cell = self.homeCell(at: point) else { return layout.count }
+        if let token = self.homeToken(cell.kind), token != moving, let index = layout.firstIndex(of: token) {
+            return index
+        }
+        let ordered = self.cells.sorted { left, right in
+            if left.row != right.row { return left.row < right.row }
+            return left.column < right.column
+        }
+        guard let start = ordered.firstIndex(where: { $0.row == cell.row && $0.column == cell.column }) else {
+            return layout.count
+        }
+        for candidate in ordered[(start + 1)...] {
+            if let token = self.homeToken(candidate.kind), token != moving, let index = layout.firstIndex(of: token) {
+                return index
+            }
+        }
+        return layout.count
+    }
+
+    private func beginGroupDrag(_ groupId: String, at point: CGPoint) {
+        self.dragGroupId = groupId
+        self.dragStart = point
+        self.dragMoved = false
+        self.dragFromEdit = self.editingLayout
+        self.scrollView.isScrollEnabled = false
+        let ghost = UILabel()
+        ghost.text = BotsFolderStoreCatalog.title(for: groupId, state: self.state)
+        ghost.textAlignment = .center
+        ghost.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        ghost.textColor = self.presentationData.theme.list.itemPrimaryTextColor
+        ghost.backgroundColor = UIColor.white.withAlphaComponent(0.28)
+        ghost.layer.cornerRadius = 16
+        ghost.clipsToBounds = true
+        let span = CGFloat(BotsFolderStoreCatalog.span(for: groupId, state: self.state))
+        ghost.frame = CGRect(x: 0, y: 0, width: 72 * span, height: 72)
+        self.view.addSubview(ghost)
+        self.dragGhost = ghost
+        self.moveDrag(to: point)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func finishGroupDrag(at point: CGPoint) {
+        let groupId = self.dragGroupId
+        let moved = self.dragMoved
+        let fromEdit = self.dragFromEdit
+        self.dragGroupId = nil
+        self.dragGhost?.removeFromSuperview()
+        self.dragGhost = nil
+        self.dragMoved = false
+        self.scrollView.isScrollEnabled = true
+        guard let groupId else { return }
+        if !moved {
+            if fromEdit {
+                self.showShapeSheet(groupId)
+            }
+            return
+        }
+        self.placeHomeToken("g:" + groupId, at: point)
     }
 
     private func launchApp(_ peer: EnginePeer) {
@@ -1790,6 +1918,7 @@ private final class BotsFolderPlateView: UIView {
         self.badge.isHidden = unread <= 0 && !fresh
         self.badge.text = unread > 0 ? (unread > 99 ? "99+" : "\(unread)") : ""
         self.minus.isHidden = !editing
+        self.border.isHidden = !editing
         self.setNeedsLayout()
     }
 
@@ -1949,6 +2078,7 @@ private final class BotsFolderIconView: UIView {
         self.badge.isHidden = unread <= 0 && !fresh
         self.badge.text = unread > 0 ? (unread > 99 ? "99+" : "\(unread)") : ""
         self.minus.isHidden = !editing
+        self.border.isHidden = !editing
         self.setNeedsLayout()
     }
 

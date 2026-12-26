@@ -184,7 +184,7 @@ private func telegramContainerUrl(appGroupName: String) -> URL? {
     guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
         return nil
     }
-    let fallback = documents.appendingPathComponent("telegram-data", isDirectory: true)
+    let fallback = documents.appendingPathComponent("telegram-sideload-data", isDirectory: true)
     do {
         try FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
         return fallback

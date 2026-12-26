@@ -128,6 +128,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private TLRPC.User extractingUser;
     private AppIconCell extractGhost;
     private TLRPC.User homeDragUser;
+    private String homeDragGroupId;
     private View homeDragSource;
     private int highlightCell = -1;
     private int originCell = -1;
@@ -284,20 +285,25 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (entry == null || overlayView != null) {
                 return true;
             }
+            if (entry.type == Entry.HOLD) {
+                entry = groupForHold(entry);
+                if (entry != null) {
+                    View groupView = groupView(entry.groupId);
+                    if (groupView != null) {
+                        view = groupView;
+                    }
+                }
+            }
             if (!editingLayout) {
-                if (entry.type == Entry.APP && entry.user != null) {
+                if (entry != null && entry.type == Entry.APP && entry.user != null) {
                     beginHomeDrag(entry.user, view);
+                } else if (entry != null && entry.type == Entry.GROUP) {
+                    beginHomeGroupDrag(entry.groupId, view);
                 }
                 return true;
             }
-            if (entry.type == Entry.HOLD) {
-                entry = groupForHold(entry);
-            }
             if (entry != null && entry.type == Entry.GROUP) {
-                if (editingWhenPressStarted) {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    showShapePicker(entry.groupId);
-                }
+                beginHomeGroupDrag(entry.groupId, view);
                 return true;
             }
             if (entry != null && entry.type == Entry.APP && entry.user != null) {
@@ -951,7 +957,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
 
     public boolean isDragging() {
-        return homeDragUser != null || extractingUser != null || folderDragUser != null;
+        return homeDragUser != null || homeDragGroupId != null || extractingUser != null || folderDragUser != null;
     }
 
     private boolean touchHitsEntry(View view, Entry entry, float x, float y) {
@@ -1057,6 +1063,26 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 finishFolderDrag(ev.getRawX(), ev.getRawY());
                 return true;
             }
+        }
+        if (homeDragGroupId != null) {
+            if (ev.getAction() == MotionEvent.ACTION_MOVE) {
+                float dx = ev.getX() - homeDragStartX;
+                float dy = ev.getY() - homeDragStartY;
+                if (dx * dx + dy * dy > AndroidUtilities.dp(8) * AndroidUtilities.dp(8)) {
+                    homeDragMoved = true;
+                }
+                moveGroupGhost(ev.getX(), ev.getY());
+                highlightCell = adapterPositionAt(ev.getX(), ev.getY());
+                if (gridPlaceholder != null) {
+                    gridPlaceholder.invalidate();
+                }
+                return true;
+            }
+            if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+                finishHomeGroupDrag();
+                return true;
+            }
+            return true;
         }
         if (homeDragUser != null) {
             if (ev.getAction() == MotionEvent.ACTION_MOVE) {
@@ -1445,6 +1471,204 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
     }
 
+    private ArrayList<Entry> orderHomeEntries(ArrayList<Entry> available) {
+        HashMap<String, Entry> byToken = new HashMap<>();
+        ArrayList<String> fallback = new ArrayList<>();
+        for (int i = 0; i < available.size(); i++) {
+            Entry entry = available.get(i);
+            String token = homeToken(entry);
+            if (token == null || byToken.containsKey(token)) {
+                continue;
+            }
+            byToken.put(token, entry);
+            fallback.add(token);
+        }
+        ArrayList<String> layout = new ArrayList<>();
+        HashSet<String> seen = new HashSet<>();
+        for (int i = 0; i < state.homeLayout.size(); i++) {
+            String token = state.homeLayout.get(i);
+            if (byToken.containsKey(token) && seen.add(token)) {
+                layout.add(token);
+            }
+        }
+        for (int i = 0; i < fallback.size(); i++) {
+            String token = fallback.get(i);
+            if (seen.add(token)) {
+                layout.add(token);
+            }
+        }
+        state.homeLayout.clear();
+        state.homeLayout.addAll(layout);
+        ArrayList<Entry> ordered = new ArrayList<>();
+        for (int i = 0; i < layout.size(); i++) {
+            ordered.add(byToken.get(layout.get(i)));
+        }
+        return ordered;
+    }
+
+    private String homeToken(Entry entry) {
+        if (entry == null) {
+            return null;
+        }
+        if (entry.type == Entry.GROUP && entry.groupId != null) {
+            return "g:" + entry.groupId;
+        }
+        if (entry.type == Entry.APP && entry.user != null) {
+            return "a:" + entry.user.id;
+        }
+        return null;
+    }
+
+    private void placeHomeToken(String token, float x, float y) {
+        if (token != null && token.startsWith("a:")) {
+            try {
+                long userId = Long.parseLong(token.substring(2));
+                BotsFolderStoreCatalog.markPlaced(userId, state);
+                state.overrides.put(String.valueOf(userId), BotsFolderStoreCatalog.HOME);
+            } catch (Exception ignored) {
+            }
+        }
+        ArrayList<String> layout = new ArrayList<>(state.homeLayout);
+        layout.remove(token);
+        int insert = homeInsertIndex(x, y, token);
+        if (insert < 0 || insert > layout.size()) {
+            insert = layout.size();
+        }
+        layout.add(insert, token);
+        state.homeLayout.clear();
+        state.homeLayout.addAll(layout);
+        if (token != null && token.startsWith("a:")) {
+            try {
+                settleUserId = Long.parseLong(token.substring(2));
+            } catch (Exception ignored) {
+            }
+        } else if (token != null && token.startsWith("g:")) {
+            settleGroupId = token.substring(2);
+        }
+        persistAndRefresh();
+        if (settleUserId != 0) {
+            post(this::animateSettledIcon);
+        } else if (settleGroupId != null) {
+            post(this::animateSettledGroup);
+        }
+    }
+
+    private int homeInsertIndex(float x, float y, String movingToken) {
+        View child = homeCellAt(x, y);
+        if (child == null) {
+            return state.homeLayout.size();
+        }
+        int position = gridView.getChildAdapterPosition(child);
+        if (position < 0) {
+            return state.homeLayout.size();
+        }
+        Entry dest = adapter.getEntry(position);
+        String destToken = homeToken(dest);
+        if (dest != null && dest.type == Entry.HOLD) {
+            Entry group = groupForHold(dest);
+            destToken = group == null ? null : "g:" + group.groupId;
+        }
+        ArrayList<String> layout = new ArrayList<>(state.homeLayout);
+        layout.remove(movingToken);
+        if (destToken != null && !destToken.equals(movingToken)) {
+            int index = layout.indexOf(destToken);
+            return index < 0 ? layout.size() : index;
+        }
+        for (int i = position + 1; i < adapter.entries.size(); i++) {
+            String next = homeToken(adapter.entries.get(i));
+            if (next != null && !next.equals(movingToken)) {
+                int index = layout.indexOf(next);
+                return index < 0 ? layout.size() : index;
+            }
+        }
+        return layout.size();
+    }
+
+    private void beginHomeGroupDrag(String groupId, View source) {
+        if (groupId == null) {
+            return;
+        }
+        homeDragGroupId = groupId;
+        homeDragMoved = false;
+        homeDragStartX = lastTouchX;
+        homeDragStartY = lastTouchY;
+        homeDragSource = source;
+        if (homeDragSource != null) {
+            homeDragSource.setAlpha(0.25f);
+        }
+        if (gridPlaceholder != null) {
+            gridPlaceholder.setVisibility(VISIBLE);
+            gridPlaceholder.invalidate();
+        }
+        GroupFolderCell ghost = new GroupFolderCell(getContext());
+        Entry entry = null;
+        for (int i = 0; i < adapter.entries.size(); i++) {
+            Entry candidate = adapter.entries.get(i);
+            if (candidate.type == Entry.GROUP && groupId.equals(candidate.groupId)) {
+                entry = candidate;
+                break;
+            }
+        }
+        if (entry != null) {
+            ghost.setGroup(entry.title, entry.preview, entry.unread, BotsFolderStoreCatalog.shape(groupId, state), BotsFolderStoreCatalog.form(groupId, state));
+        }
+        int span = Math.max(1, BotsFolderStoreCatalog.span(groupId, state));
+        int width = Math.max(AndroidUtilities.dp(72), (gridView.getWidth() - gridView.getPaddingLeft() - gridView.getPaddingRight()) / COLUMNS * span);
+        extractGhost = null;
+        homeGroupGhost = ghost;
+        addView(ghost, new FrameLayout.LayoutParams(width, AndroidUtilities.dp(96)));
+        ghost.setScaleX(1.04f);
+        ghost.setScaleY(1.04f);
+        ghost.setElevation(AndroidUtilities.dp(12));
+        moveGroupGhost(lastTouchX, lastTouchY);
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    private GroupFolderCell homeGroupGhost;
+
+    private void moveGroupGhost(float x, float y) {
+        if (homeGroupGhost == null) {
+            return;
+        }
+        homeGroupGhost.setX(x - homeGroupGhost.getLayoutParams().width / 2f);
+        homeGroupGhost.setY(y - AndroidUtilities.dp(36));
+    }
+
+    private void finishHomeGroupDrag() {
+        String groupId = homeDragGroupId;
+        boolean moved = homeDragMoved;
+        boolean startedEditing = editingWhenPressStarted;
+        homeDragGroupId = null;
+        homeDragMoved = false;
+        float x = dropX();
+        float y = dropY();
+        if (homeDragSource != null) {
+            homeDragSource.setAlpha(1f);
+            homeDragSource = null;
+        }
+        if (homeGroupGhost != null) {
+            removeView(homeGroupGhost);
+            homeGroupGhost = null;
+        }
+        if (gridPlaceholder != null) {
+            gridPlaceholder.setVisibility(editingLayout ? VISIBLE : GONE);
+            gridPlaceholder.invalidate();
+        }
+        if (groupId == null) {
+            return;
+        }
+        if (!moved) {
+            if (startedEditing) {
+                showShapePicker(groupId);
+            }
+            return;
+        }
+        placeHomeToken("g:" + groupId, x, y);
+    }
+
     private void beginHomeDrag(TLRPC.User user, View source) {
         if (user == null) {
             return;
@@ -1545,7 +1769,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
                 return;
             }
-            if (dest != null && dest.type == Entry.GROUP && dest.groupId != null) {
+            if (dest != null && dest.type == Entry.GROUP && dest.groupId != null && plate != null) {
                 BotsFolderStoreCatalog.markPlaced(user.id, state);
                 state.overrides.put(String.valueOf(user.id), dest.groupId);
                 ArrayList<TLRPC.User> members = adapter.members(dest.groupId);
@@ -1562,8 +1786,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 post(this::animateSettledGroup);
                 return;
             }
-            if (homeLooseEntry(dest)) {
-                placeHomeApp(user, looseIndex(position));
+            if (homeLooseEntry(dest) || (dest != null && (dest.type == Entry.GROUP || dest.type == Entry.SPACER || dest.type == Entry.HOLD))) {
+                placeHomeToken("a:" + user.id, x, y);
                 return;
             }
             if (dest != null && dest.type == Entry.APP) {
@@ -1574,12 +1798,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
             }
         }
-        int slot = homeSlotAt(x, y);
-        if (slot < 0 && BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(user, state))) {
-            persistAndRefresh();
-            return;
-        }
-        placeHomeApp(user, slot);
+        placeHomeToken("a:" + user.id, x, y);
     }
 
     private boolean homeLooseEntry(Entry entry) {
@@ -2935,36 +3154,40 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     entry.unread = unread;
                     groups.add(entry);
                 }
-                ArrayList<TLRPC.User> looseApps = new ArrayList<>();
                 for (TLRPC.User user : apps) {
                     if (isDocked(user.id)) {
                         continue;
                     }
-                    if (BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(user, state))) {
-                        looseApps.add(user);
+                    if (!BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(user, state))) {
+                        continue;
                     }
-                }
-                ArrayList<Long> slots = homeSlots(looseApps);
-                int shown = slots.size();
-                if (editingLayout) {
-                    while (shown % COLUMNS != 0) {
-                        shown++;
+                    boolean already = false;
+                    for (int i = 0; i < groups.size(); i++) {
+                        Entry existing = groups.get(i);
+                        if (existing.type == Entry.APP && existing.user != null && existing.user.id == user.id) {
+                            already = true;
+                            break;
+                        }
                     }
-                    shown += COLUMNS;
-                }
-                ArrayList<Entry> loose = new ArrayList<>();
-                for (int i = 0; i < shown; i++) {
-                    long id = i < slots.size() ? slots.get(i) : 0L;
-                    TLRPC.User user = id == 0L ? null : userById(id);
-                    if (user == null) {
-                        loose.add(new Entry(Entry.SPACER));
+                    if (already) {
                         continue;
                     }
                     Entry app = new Entry(Entry.APP);
                     app.user = user;
-                    loose.add(app);
+                    groups.add(app);
                 }
-                placeHomeEntries(groups, loose);
+                ArrayList<Entry> ordered = orderHomeEntries(groups);
+                if (editingLayout) {
+                    int extra = COLUMNS - (ordered.size() % COLUMNS);
+                    if (extra == COLUMNS) {
+                        extra = 0;
+                    }
+                    extra += COLUMNS;
+                    for (int i = 0; i < extra; i++) {
+                        ordered.add(new Entry(Entry.SPACER));
+                    }
+                }
+                placeHomeEntries(ordered, new ArrayList<Entry>());
             }
             notifyDataSetChanged();
             layoutDock();
@@ -3139,7 +3362,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         @Override
         protected void onDraw(Canvas canvas) {
-            if ((!editingLayout && homeDragUser == null && extractingUser == null) || gridView.getWidth() == 0) {
+            if ((!editingLayout && homeDragUser == null && homeDragGroupId == null && extractingUser == null) || gridView.getWidth() == 0) {
                 return;
             }
             paint.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(1)));
@@ -3551,12 +3774,14 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             plateRect.set(plate.getLeft(), plate.getTop(), plate.getRight(), plate.getBottom());
             float radius = "compact".equals(shape) ? AndroidUtilities.dp(16) : AndroidUtilities.dp(22);
             canvas.drawRoundRect(plateRect, radius, radius, platePaint);
-            platePaint.setStyle(Paint.Style.STROKE);
-            platePaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(1)));
-            platePaint.setColor(0x8CFFFFFF);
-            float inset = platePaint.getStrokeWidth() / 2f;
-            canvas.drawRoundRect(plateRect.left + inset, plateRect.top + inset, plateRect.right - inset, plateRect.bottom - inset, Math.max(0f, radius - inset), Math.max(0f, radius - inset), platePaint);
-            platePaint.setStyle(Paint.Style.FILL);
+            if (editBadge) {
+                platePaint.setStyle(Paint.Style.STROKE);
+                platePaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(1)));
+                platePaint.setColor(0x8CFFFFFF);
+                float inset = platePaint.getStrokeWidth() / 2f;
+                canvas.drawRoundRect(plateRect.left + inset, plateRect.top + inset, plateRect.right - inset, plateRect.bottom - inset, Math.max(0f, radius - inset), Math.max(0f, radius - inset), platePaint);
+                platePaint.setStyle(Paint.Style.FILL);
+            }
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
             platePaint.setColor(dark ? 0x33FFFFFF : 0x14000000);
             super.dispatchDraw(canvas);
@@ -3757,7 +3982,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         @Override
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
-            if (imageView.getVisibility() == View.VISIBLE) {
+            if (editBadge && imageView.getVisibility() == View.VISIBLE) {
                 editBadgePaint.setStyle(Paint.Style.STROKE);
                 editBadgePaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(1)));
                 editBadgePaint.setColor(0x8CFFFFFF);

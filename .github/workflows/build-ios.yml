@@ -283,6 +283,11 @@ jobs:
             exit 1
           fi
           echo "IPA_PATH=$DEST" >> "$GITHUB_ENV"
+          # Release Swift can inline short literals, so the sideload fallback uses a long marker.
+          if ! unzip -p "$DEST" 'Payload/Telegram.app/Frameworks/TelegramUIFramework.framework/TelegramUIFramework' | grep -a -q "telegram-sideload-data"; then
+            echo "IPA is missing the sideload data fallback" >&2
+            exit 1
+          fi
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4

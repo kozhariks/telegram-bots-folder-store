@@ -127,6 +127,13 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         return self.isNodeLoaded && self.chatListDisplayNode.currentBotsStore != nil
     }
 
+    func botsFolderShowingChatList() -> Bool {
+        guard self.isNodeLoaded, !self.botsHomeIsVisible(), BotsFolderStoreHelper.prefersChatList else {
+            return false
+        }
+        return BotsFolderStoreHelper.isBotsOnlyFilter(self.chatListDisplayNode.mainContainerNode.currentItemNode.chatListFilter)
+    }
+
     private var chatListDisplayNode: ChatListControllerNode {
         return super.displayNode as! ChatListControllerNode
     }
@@ -882,6 +889,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             disposable.dispose()
         }
         self.globalControlPanelsContextStateDisposable?.dispose()
+        if let botsChatListPreferenceObserver = self.botsChatListPreferenceObserver {
+            NotificationCenter.default.removeObserver(botsChatListPreferenceObserver)
+        }
     }
     
     private func updateNavigationMetadata() {
@@ -1371,6 +1381,17 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         self.displayNode = ChatListControllerNode(context: self.context, location: self.location, previewing: self.previewing, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, controller: self)
         
         self.chatListDisplayNode.navigationBar = self.navigationBar
+        self.botsChatListPreferenceObserver = NotificationCenter.default.addObserver(forName: BotsFolderStoreHelper.chatListPreferenceChanged, object: nil, queue: .main) { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.botsHomeEditing = false
+            self.updateBotsHomeChrome()
+            self.primaryContext?.refreshBotsHomeButtons()
+            if let layout = self.validLayout {
+                self.updateLayout(layout: layout, transition: .animated(duration: 0.2, curve: .easeInOut))
+            }
+        }
         
         self.chatListDisplayNode.requestDeactivateSearch = { [weak self] in
             self?.deactivateSearch(animated: true)
@@ -4772,6 +4793,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     public private(set) var isSearchActive: Bool = false
     private var botsAppSearch = false
     private var botsHomeEditing = false
+    private var botsChatListPreferenceObserver: NSObjectProtocol?
 
     public func botsHomeIsEditing() -> Bool {
         return self.botsHomeEditing && self.botsHomeIsVisible()
@@ -4784,6 +4806,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             self.chatListDisplayNode.currentBotsStore?.setAppSearch("", active: false)
         }
         self.updateBotsHomeChrome()
+        self.primaryContext?.refreshBotsHomeButtons()
         if let layout = self.validLayout {
             self.updateLayout(layout: layout, transition: .animated(duration: 0.2, curve: .easeInOut))
         }
@@ -6927,6 +6950,11 @@ private final class ChatListLocationContext {
     var rightButton: NavigationBarComponent.Button?
     var proxyButton: NavigationBarComponent.Button?
     var storyButton: NavigationBarComponent.Button?
+    private var replayChatListUpdate: (() -> Void)?
+
+    func refreshBotsHomeButtons() {
+        self.replayChatListUpdate?()
+    }
     
     var rightButtons: [NavigationBarComponent.Button] {
         var result: [NavigationBarComponent.Button] = []
@@ -7344,6 +7372,18 @@ private final class ChatListLocationContext {
         presentationData: PresentationData,
         storyPostingAvailable: Bool
     ) {
+        self.replayChatListUpdate = { [weak self] in
+            self?.updateChatList(
+                networkState: networkState,
+                proxy: proxy,
+                passcode: passcode,
+                stateAndFilterId: stateAndFilterId,
+                isReorderingTabs: isReorderingTabs,
+                peerStatus: peerStatus,
+                presentationData: presentationData,
+                storyPostingAvailable: storyPostingAvailable
+            )
+        }
         let defaultTitle: String
         switch location {
         case let .chatList(groupId):
@@ -7477,15 +7517,27 @@ private final class ChatListLocationContext {
                     self.leftButton = nil
                     self.storyButton = nil
                     if self.parentController?.botsHomeIsEditing() == true {
-                        self.rightButton = NavigationBarComponent.Button(id: "bots-settings",
-                            content: .text(title: BotsFolderStrings.settings, isBold: true),
+                        self.rightButton = NavigationBarComponent.Button(id: "bots-done",
+                            content: .text(title: BotsFolderStrings.done, isBold: true),
                             action: { [weak self] _ in
-                                self?.parentController?.openBotsChatSettings()
+                                self?.parentController?.chatListDisplayNode.currentBotsStore?.setEditing(false)
                             }
                         )
                     } else {
-                        self.rightButton = nil
+                        self.rightButton = NavigationBarComponent.Button(id: "bots-chats",
+                            content: .text(title: BotsFolderStrings.chatList, isBold: false),
+                            action: { _ in
+                                BotsFolderStoreHelper.setPrefersChatList(true)
+                            }
+                        )
                     }
+                } else if self.parentController?.botsFolderShowingChatList() == true {
+                    self.leftButton = NavigationBarComponent.Button(id: "bots-home",
+                        content: .text(title: BotsFolderStrings.homeDesktop, isBold: false),
+                        action: { _ in
+                            BotsFolderStoreHelper.setPrefersChatList(false)
+                        }
+                    )
                 }
             } else {
                 let parentController = self.parentController

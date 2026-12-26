@@ -130,6 +130,14 @@ public final class BotsFolderStrings {
         return t("Open chat", "Открыть чат");
     }
 
+    public static String chatList() {
+        return t("Chats", "Чаты");
+    }
+
+    public static String homeDesktop() {
+        return t("Home", "Рабочий стол");
+    }
+
     public static String done() {
         return t("Done", "Готово");
     }

@@ -58,6 +58,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
     private var chatFilterUpdatesDisposable: Disposable?
     private var peerDataDisposable: Disposable?
     private var botsFolderSettingsDisposable: Disposable?
+    private var botsChatListPreferenceObserver: NSObjectProtocol?
     
     private var chatFolderUpdates: ChatFolderUpdates?
     
@@ -279,6 +280,9 @@ final class ChatListContainerItemNode: ASDisplayNode {
                 }
             })
             self.updateBotsFolderStoreVisibility(transition: .immediate)
+            self.botsChatListPreferenceObserver = NotificationCenter.default.addObserver(forName: BotsFolderStoreHelper.chatListPreferenceChanged, object: nil, queue: .main) { [weak self] _ in
+                self?.updateBotsFolderStoreVisibility(transition: .animated(duration: 0.2, curve: .easeInOut))
+            }
         }
     }
     
@@ -287,11 +291,15 @@ final class ChatListContainerItemNode: ASDisplayNode {
         self.chatFilterUpdatesDisposable?.dispose()
         self.peerDataDisposable?.dispose()
         self.botsFolderSettingsDisposable?.dispose()
+        if let botsChatListPreferenceObserver = self.botsChatListPreferenceObserver {
+            NotificationCenter.default.removeObserver(botsChatListPreferenceObserver)
+        }
     }
     
     private func shouldShowBotsFolderStore() -> Bool {
         return BotsFolderStoreHelper.isBotsOnlyFilter(self.chatListFilter)
             && self.botsFolderStoreMode
+            && !BotsFolderStoreHelper.prefersChatList
             && !self.isInlineMode
     }
     

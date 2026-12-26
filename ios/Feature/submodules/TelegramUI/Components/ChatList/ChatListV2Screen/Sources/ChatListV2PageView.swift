@@ -73,6 +73,7 @@ final class ChatListV2PageView: UIView {
     private var botsStoreNode: BotsFolderStoreNode?
     private var botsFolderStoreMode = ChatSettings.defaultSettings.botsFolderStoreMode
     private var botsFolderSettingsDisposable: Disposable?
+    private var botsChatListPreferenceObserver: NSObjectProtocol?
 
     init(data: ChatListV2PageData, preloadMargin: CGFloat) {
         self.listView = ChatListV2ListView(preloadMargin: preloadMargin)
@@ -125,6 +126,9 @@ final class ChatListV2PageView: UIView {
                     self.updateBotsFolderStore()
                 }
             })
+            self.botsChatListPreferenceObserver = NotificationCenter.default.addObserver(forName: BotsFolderStoreHelper.chatListPreferenceChanged, object: nil, queue: .main) { [weak self] _ in
+                self?.updateBotsFolderStore()
+            }
         }
         self.listView.onFlightChanged = { [weak self] flight in
             guard let self else {
@@ -144,6 +148,9 @@ final class ChatListV2PageView: UIView {
     deinit {
         self.data.interactionHost.context.account.viewTracker.endMessageCounterContext(context: self.messageCounterContext)
         self.botsFolderSettingsDisposable?.dispose()
+        if let botsChatListPreferenceObserver = self.botsChatListPreferenceObserver {
+            NotificationCenter.default.removeObserver(botsChatListPreferenceObserver)
+        }
     }
 
     /// The page shown or hidden: its visible rows' counters are confirmed only while shown (`ChatListNode`).
@@ -329,6 +336,7 @@ final class ChatListV2PageView: UIView {
         }
         let showStore = BotsFolderStoreHelper.isBotsOnlyFilter(self.data.filter)
             && self.botsFolderStoreMode
+            && !BotsFolderStoreHelper.prefersChatList
             && !self.data.interactionHost.isSideList
             && !self.data.interactionHost.isInlineMode
         if showStore {

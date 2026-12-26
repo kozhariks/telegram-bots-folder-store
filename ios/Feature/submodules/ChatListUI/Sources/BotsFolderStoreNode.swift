@@ -866,7 +866,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         return nil
     }
 
-    private func setEditing(_ editing: Bool) {
+    public func setEditing(_ editing: Bool) {
         guard self.editingLayout != editing else { return }
         self.editingLayout = editing
         BotsFolderStoreHelper.blocksFolderSwipe = editing

@@ -33,6 +33,7 @@ on:
 # Rebuild requested after the wallpaper-refresh IPA second retry was dropped while waiting for an xcode-27 runner.
 # Rebuild requested after the wallpaper-refresh IPA third retry was dropped while waiting for an xcode-27 runner.
 # Rebuild requested after the wallpaper-refresh IPA fourth retry was dropped while waiting for an xcode-27 runner.
+# Rebuild requested after the home-grid IPA job was cancelled while waiting for an xcode-27 runner.
 
 env:
   TELEGRAM_IOS_REF: '24638bc69bd083981b178dd1e7f921eebbf7fc46'

@@ -387,7 +387,7 @@ index c986ae7d6..24500658f 100644
  
          dialogsActivityStatusLayout = new DialogsActivityStatusLayout(context);
          // contentView.addView(dialogsActivityStatusLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
-@@ -6777,6 +6921,496 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -6777,6 +6921,497 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          viewPages[a].dialogsAdapter.setDialogsType(viewPages[a].dialogsType);
          viewPages[a].layoutManager.scrollToPositionWithOffset(viewPages[a].dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && viewPages[a].archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0, (int) scrollYOffset);
          checkListLoad(viewPages[a]);
@@ -668,6 +668,7 @@ index c986ae7d6..24500658f 100644
 +    private boolean shouldShowBotsFolderStore(MessagesController.DialogFilter filter) {
 +        return BotsFolderViewHelper.isBotsOnlyFilter(filter)
 +                && BotsFolderViewHelper.isStoreMode()
++                && !BotsFolderViewHelper.prefersChatList()
 +                && (!searching || botsAppSearch)
 +                && (!searchIsShowed || botsAppSearch)
 +                && actionBar != null
@@ -993,18 +994,29 @@ index c986ae7d6..24500658f 100644
          if (fragmentView == null || value == scrollYOffset) {
              return;
          }
-@@ -13593,6 +14217,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -13593,6 +14217,29 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
              return;
          }
  
 +        if (BotsFolderViewHelper.isBotsOnlyFilter(getCurrentFolderFilter())) {
 +            final boolean storeMode = BotsFolderViewHelper.isStoreMode();
-+            io.add(storeMode ? R.drawable.msg_list : R.drawable.msg_media,
-+                    storeMode ? BotsFolderStrings.homeScreenOn() : BotsFolderStrings.homeScreenOff(),
-+                    () -> {
-+                        BotsFolderViewHelper.toggleStoreMode();
-+                        updateBotsFolderStoreMode();
-+                    });
++            if (storeMode && !BotsFolderViewHelper.prefersChatList()) {
++                io.add(R.drawable.msg_list, BotsFolderStrings.chatList(), () -> {
++                    BotsFolderViewHelper.setPrefersChatList(true);
++                    updateBotsFolderStoreMode();
++                });
++            } else if (storeMode) {
++                io.add(R.drawable.msg_media, BotsFolderStrings.homeDesktop(), () -> {
++                    BotsFolderViewHelper.setPrefersChatList(false);
++                    updateBotsFolderStoreMode();
++                });
++            } else {
++                io.add(R.drawable.msg_media, BotsFolderStrings.homeScreenOff(), () -> {
++                    BotsFolderViewHelper.setStoreMode(true);
++                    BotsFolderViewHelper.setPrefersChatList(false);
++                    updateBotsFolderStoreMode();
++                });
++            }
 +            io.add(R.drawable.msg_settings_old, getString(R.string.SettingsChat), () -> presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
 +            io.addGap();
 +        }

@@ -30,6 +30,18 @@ public enum BotsFolderStoreHelper {
     /// Home-screen edit mode. Folder swipes stay off until editing ends.
     public static var blocksFolderSwipe = false
 
+    /// Session switch: the bots folder shows its chat list until the user returns to the home screen.
+    public static var prefersChatList = false
+    public static let chatListPreferenceChanged = Notification.Name("botsFolderStore.chatListPreferenceChanged")
+
+    public static func setPrefersChatList(_ prefers: Bool) {
+        guard prefersChatList != prefers else {
+            return
+        }
+        prefersChatList = prefers
+        NotificationCenter.default.post(name: chatListPreferenceChanged, object: nil)
+    }
+
     /// Set by the app so the chat list can open Chat Settings without importing SettingsUI.
     public static var presentChatSettings: ((AccountContext, ViewController) -> Void)?
 

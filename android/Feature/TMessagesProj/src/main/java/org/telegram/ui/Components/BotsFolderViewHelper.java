@@ -41,6 +41,7 @@ public final class BotsFolderViewHelper {
     public static final String KEY_HOME_WALLPAPER_REV = "home_wallpaper_rev";
 
     private static boolean pickingFolderWallpaper;
+    private static boolean prefersChatList;
 
     private static Bitmap cachedWallpaper;
     private static int cachedWallpaperRev = -1;
@@ -60,6 +61,14 @@ public final class BotsFolderViewHelper {
 
     public static void toggleStoreMode() {
         setStoreMode(!isStoreMode());
+    }
+
+    public static boolean prefersChatList() {
+        return prefersChatList;
+    }
+
+    public static void setPrefersChatList(boolean prefers) {
+        prefersChatList = prefers;
     }
 
     public static boolean isIphoneFolders() {

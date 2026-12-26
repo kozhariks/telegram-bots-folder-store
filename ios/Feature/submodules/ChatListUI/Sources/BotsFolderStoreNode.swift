@@ -369,6 +369,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         if let view = touch.view, view.isDescendant(of: self.searchField) || view.isDescendant(of: self.doneButton) {
             return false
         }
+        if let sheet = self.effectsSheet, let view = touch.view, view.isDescendant(of: sheet), view !== sheet {
+            return false
+        }
         return true
     }
 
@@ -734,6 +737,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         panel.addSubview(toggle)
         sheet.addSubview(panel)
         let tap = UITapGestureRecognizer(target: self, action: #selector(self.hideEffectsSheetTap))
+        tap.delegate = self
         sheet.addGestureRecognizer(tap)
         self.view.addSubview(sheet)
         self.effectsSheet = sheet
@@ -741,6 +745,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
 
     @objc private func toggleIphoneGroups(_ sender: UISwitch) {
         BotsFolderStoreCatalog.setIphoneFoldersEnabled(sender.isOn)
+        self.rebuild()
     }
 
     @objc private func openWallpaperFromEdit() {
@@ -816,6 +821,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         panel.addSubview(blurSwitch)
         sheet.addSubview(panel)
         let tap = UITapGestureRecognizer(target: self, action: #selector(self.hideEffectsSheetTap))
+        tap.delegate = self
         sheet.addGestureRecognizer(tap)
         self.view.addSubview(sheet)
         self.effectsSheet = sheet
@@ -1410,7 +1416,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             }
             return false
         }
-        for icon in self.dockIcons where !icon.isHidden && icon.minusContains(point, in: self.view) {
+        for icon in self.dockIcons where !self.dock.isHidden && !icon.isHidden && icon.minusContains(point, in: self.view) {
             if let peer = icon.peer {
                 self.confirmDeleteApp(peer)
                 return true

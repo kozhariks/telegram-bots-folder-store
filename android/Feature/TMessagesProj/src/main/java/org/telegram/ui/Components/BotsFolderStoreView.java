@@ -77,6 +77,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         /** Open the folder wallpaper picker from the edit-mode bar. */
         void onOpenWallpaper();
+
+        /** Wallpaper blur or folder style changed and the host must redraw. */
+        void onHomeAppearanceChanged();
     }
 
     private static final int COLUMNS = 4;
@@ -168,7 +171,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
-                if (editingLayout && overlayView == null && !touchOnHomeIcon(e.getX(), e.getY())) {
+                if (editingLayout && overlayView == null && effectsSheet == null && !touchOnHomeIcon(e.getX(), e.getY())) {
                     setEditing(false);
                 }
                 return false;
@@ -336,7 +339,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         doneView.setBackground(doneBg);
         doneView.setVisibility(GONE);
         doneView.setOnClickListener(v -> setEditing(false));
-        addView(doneView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 4, 12, 0));
+        addView(doneView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 8, 12, 0));
 
         settingsView = new TextView(context);
         settingsView.setText(BotsFolderStrings.settings());
@@ -455,6 +458,15 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         placeHeader(backView, Gravity.LEFT | Gravity.TOP, 8, 0);
         placeHeader(editView, Gravity.RIGHT | Gravity.TOP, 0, 8);
+        if (doneView != null && doneView.getLayoutParams() instanceof LayoutParams) {
+            LayoutParams doneLp = (LayoutParams) doneView.getLayoutParams();
+            int doneTop = Math.max(AndroidUtilities.dp(8), chromeTopPadding - AndroidUtilities.dp(40));
+            if (doneLp.topMargin != doneTop) {
+                doneLp.topMargin = doneTop;
+                doneLp.gravity = Gravity.RIGHT | Gravity.TOP;
+                doneView.setLayoutParams(doneLp);
+            }
+        }
         if (titleView.getLayoutParams() instanceof LayoutParams) {
             LayoutParams lp = (LayoutParams) titleView.getLayoutParams();
             if (lp.topMargin != chromeTopPadding) {
@@ -637,6 +649,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             editBar.setVisibility(editingLayout && openGroupId == null && !searchActive ? VISIBLE : GONE);
         }
         if (!show) {
+            for (int i = 0; i < dockCells.length; i++) {
+                if (dockCells[i] != null) {
+                    dockCells[i].setEditBadge(false);
+                    dockCells[i].setVisibility(GONE);
+                }
+            }
             return;
         }
         int width = dockView.getWidth() > 0 ? dockView.getWidth() : AndroidUtilities.displaySize.x - AndroidUtilities.dp(24);
@@ -757,7 +775,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         applyEditingVisuals();
         removeCallbacks(editMotion);
         if (doneView != null) {
-            doneView.setVisibility(GONE);
+            doneView.setVisibility(editingLayout ? VISIBLE : GONE);
+            if (editingLayout) {
+                doneView.bringToFront();
+            }
         }
         if (settingsView != null) {
             settingsView.setVisibility(GONE);
@@ -841,8 +862,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
         };
         toggleView.setClickable(true);
-        toggleView.setOnClickListener(v -> {});
         row.addView(toggleView, new LinearLayout.LayoutParams(AndroidUtilities.dp(46), AndroidUtilities.dp(28)));
+        row.setClickable(true);
         row.setOnClickListener(v -> toggleView.performClick());
         return row;
     }
@@ -867,7 +888,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         title.setTypeface(AndroidUtilities.bold());
         title.setGravity(Gravity.CENTER);
         panel.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        panel.addView(toggleRow(BotsFolderStrings.iphoneGroups(), BotsFolderViewHelper.isIphoneFolders(), BotsFolderViewHelper::toggleIphoneFolders), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        panel.addView(toggleRow(BotsFolderStrings.iphoneGroups(), BotsFolderViewHelper.isIphoneFolders(), () -> {
+            BotsFolderViewHelper.toggleIphoneFolders();
+            adapter.rebuild();
+            if (callback != null) {
+                callback.onHomeAppearanceChanged();
+            }
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         effectsSheet.addView(panel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 16, 0, 16, 108));
         addView(effectsSheet, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
@@ -919,7 +946,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         panel.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(toggleRow(BotsFolderStrings.wallpaperBlurToggle(), BotsFolderViewHelper.isHomeWallpaperBlur(), () -> {
             BotsFolderViewHelper.toggleHomeWallpaperBlur();
-            wallpaperView.invalidate();
+            if (callback != null) {
+                callback.onHomeAppearanceChanged();
+            }
             if (onScrollInvalidate != null) {
                 onScrollInvalidate.run();
             }
@@ -1080,6 +1109,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
             }
         }
+        if (dockView != null && dockView.getVisibility() == VISIBLE) {
         for (AppIconCell cell : dockCells) {
             if (cell == null || cell.getVisibility() != VISIBLE) {
                 continue;
@@ -1089,6 +1119,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (x >= left && x <= left + cell.getWidth() && y >= top && y <= top + cell.getHeight()) {
                 return true;
             }
+        }
         }
         return false;
     }
@@ -1164,7 +1195,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 cancelEditHold();
             }
         } else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
-            boolean tappedMinus = ev.getAction() == MotionEvent.ACTION_UP && editingLayout && !editHoldArmed && handleMinusTap(ev);
+            boolean tappedMinus = effectsSheet == null && ev.getAction() == MotionEvent.ACTION_UP && editingLayout && !editHoldArmed && handleMinusTap(ev);
             cancelEditHold();
             if (tappedMinus) {
                 return true;
@@ -1172,7 +1203,9 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         }
         lastGridTouchX = ev.getX() - gridView.getLeft();
         lastGridTouchY = ev.getY() - gridView.getTop();
-        editDetector.onTouchEvent(ev);
+        if (effectsSheet == null) {
+            editDetector.onTouchEvent(ev);
+        }
         return super.dispatchTouchEvent(ev);
     }
 
@@ -1226,6 +1259,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
             return false;
         }
+        if (dockView != null && dockView.getVisibility() == VISIBLE) {
         for (int i = 0; i < dockCells.length; i++) {
             AppIconCell cell = dockCells[i];
             if (cell == null || cell.getVisibility() != VISIBLE || cell.userId() == 0) {
@@ -1240,6 +1274,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     return true;
                 }
             }
+        }
         }
         View child = gridChildAt(x - gridView.getLeft(), y - gridView.getTop());
         if (child instanceof AppIconCell) {
@@ -1299,10 +1334,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             }
         });
         builder.setNegativeButton(BotsFolderStrings.cancel(), null);
-        Activity activity = activity();
-        if (activity != null) {
-            builder.show();
-        }
+        builder.show();
     }
 
     private void confirmDeleteGroup(String groupId) {
@@ -1320,9 +1352,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             closeOverlay(false);
         });
         builder.setNegativeButton(BotsFolderStrings.cancel(), null);
-        if (activity() != null) {
-            builder.show();
-        }
+        builder.show();
     }
 
     private Activity activity() {
@@ -1419,18 +1449,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     private float dropX() {
-        if (extractGhost instanceof AppIconCell && ((AppIconCell) extractGhost).iconWidth() > 0) {
-            AppIconCell ghost = (AppIconCell) extractGhost;
-            return extractGhost.getX() + ghost.iconLeft() + ghost.iconWidth() / 2f;
-        }
         return lastTouchX;
     }
 
     private float dropY() {
-        if (extractGhost instanceof AppIconCell && ((AppIconCell) extractGhost).iconHeight() > 0) {
-            AppIconCell ghost = (AppIconCell) extractGhost;
-            return extractGhost.getY() + ghost.iconTop() + ghost.iconHeight() / 2f;
-        }
         return lastTouchY;
     }
 
@@ -1834,11 +1856,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 return;
             }
             if (dest != null && dest.type == Entry.APP) {
-                // A category icon is not a home cell. Keep a home app where it was.
-                if (BotsFolderStoreCatalog.HOME.equals(BotsFolderStoreCatalog.groupId(user, state))) {
-                    persistAndRefresh();
-                    return;
-                }
+                placeHomeToken("a:" + user.id, x, y);
+                return;
             }
         }
         placeHomeToken("a:" + user.id, x, y);
@@ -2505,6 +2524,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     callback.onOpenBot(user);
                 }
             });
+            icon.setLongClickable(true);
             icon.setOnLongClickListener(v -> {
                 if (editingLayout) {
                     beginExtract(user);
@@ -2512,6 +2532,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
                 showAppMenu(user);
                 return true;
+            });
+            icon.setOnTouchListener((v, event) -> {
+                if (event.getAction() == MotionEvent.ACTION_DOWN && v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                return false;
             });
             row.addView(icon, new LinearLayout.LayoutParams(cell, AndroidUtilities.dp(104)));
         }

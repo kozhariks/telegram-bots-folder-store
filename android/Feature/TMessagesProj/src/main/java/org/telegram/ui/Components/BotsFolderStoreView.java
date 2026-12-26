@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -2214,6 +2215,17 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private float folderPlateRadius;
     private boolean folderFromIcon;
     private int folderBlurRadius = -1;
+    private ImageView folderMorph;
+    private GradientDrawable folderMorphGlass;
+    private Bitmap folderMorphBitmap;
+    private float morphFromL;
+    private float morphFromT;
+    private float morphFromW;
+    private float morphFromH;
+    private float morphToL;
+    private float morphToT;
+    private float morphToW;
+    private float morphToH;
 
     private void removeOverlayNow() {
         if (folderAnimator != null) {
@@ -2231,6 +2243,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         overlayPanel = null;
         overlayGlass = null;
         overlayDim = null;
+        folderMorph = null;
+        folderMorphGlass = null;
+        if (folderMorphBitmap != null) {
+            folderMorphBitmap.recycle();
+            folderMorphBitmap = null;
+        }
         if (overlaySource != null) {
             overlaySource.setAlpha(1f);
         }
@@ -2317,6 +2335,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         scroll.setFillViewport(false);
         scroll.setClipChildren(true);
         scroll.setClipToPadding(true);
+        scroll.setNestedScrollingEnabled(false);
         scroll.setVerticalScrollBarEnabled(overlayMembers.size() > 8);
         scroll.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
             if (scrollY != oldScrollY || overlayIconsSettled) {
@@ -2344,7 +2363,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         overlayPanel = panel;
         addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.setAlpha(0f);
-        panel.setAlpha(1f);
+        panel.setAlpha(BotsFolderViewHelper.isIphoneFolders() ? 0f : 1f);
         final View openSource = source;
         if (panel.getWidth() > 0 && panel.getHeight() > 0) {
             startFolderOpen(panel, openSource, 0);
@@ -2362,6 +2381,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             return;
         }
         captureFolderGeometry(panel, source);
+        if (folderFromIcon) {
+            prepareFolderMorph(source);
+            if (overlaySource != null) {
+                overlaySource.setAlpha(0f);
+            }
+            revealOverlayIcons();
+        }
         applyFolderProgress(0f);
         animateFolder(true, this::revealOverlayIcons);
     }
@@ -2403,6 +2429,93 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         folderFromScaleY = Math.max(0.12f, plateHeight / panel.getHeight());
         folderFromTx = plateCx - panelCx;
         folderFromTy = plateCy - panelCy;
+        morphFromL = plateLeft - rootLoc[0];
+        morphFromT = plateTop - rootLoc[1];
+        morphFromW = plateWidth;
+        morphFromH = plateHeight;
+        morphToL = panel.getLeft();
+        morphToT = panel.getTop();
+        morphToW = panel.getWidth();
+        morphToH = panel.getHeight();
+    }
+
+    private void prepareFolderMorph(View source) {
+        if (!(overlayView instanceof FrameLayout)) {
+            return;
+        }
+        FrameLayout root = (FrameLayout) overlayView;
+        if (folderMorph != null) {
+            root.removeView(folderMorph);
+        }
+        if (folderMorphBitmap != null) {
+            folderMorphBitmap.recycle();
+            folderMorphBitmap = null;
+        }
+        folderMorphBitmap = snapshotFolderPlate(source);
+        folderMorphGlass = glassDrawable(Math.round(folderPlateRadius / Math.max(1f, AndroidUtilities.density)));
+        folderMorphGlass.setCornerRadius(folderPlateRadius);
+        folderMorph = new ImageView(getContext());
+        folderMorph.setBackground(folderMorphGlass);
+        folderMorph.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        folderMorph.setClipToOutline(true);
+        if (folderMorphBitmap != null) {
+            folderMorph.setImageBitmap(folderMorphBitmap);
+        }
+        root.addView(folderMorph, new FrameLayout.LayoutParams(1, 1));
+    }
+
+    private Bitmap snapshotFolderPlate(View source) {
+        if (!(source instanceof GroupFolderCell) || source.getWidth() <= 0 || source.getHeight() <= 0) {
+            return null;
+        }
+        GroupFolderCell cell = (GroupFolderCell) source;
+        int plateW = Math.max(1, cell.plateWidth());
+        int plateH = Math.max(1, cell.plateHeight());
+        int left = Math.max(0, cell.plateLeft());
+        int top = Math.max(0, cell.plateTop());
+        if (left + plateW > source.getWidth() || top + plateH > source.getHeight()) {
+            return null;
+        }
+        Bitmap full = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(full);
+        source.draw(canvas);
+        Bitmap plate = Bitmap.createBitmap(full, left, top, plateW, plateH);
+        if (plate != full) {
+            full.recycle();
+        }
+        return plate;
+    }
+
+    private static float smoothStep(float edge0, float edge1, float value) {
+        float t = Math.max(0f, Math.min(1f, (value - edge0) / Math.max(0.001f, edge1 - edge0)));
+        return t * t * (3f - 2f * t);
+    }
+
+    private void layoutFolderMorph(float t) {
+        if (folderMorph == null) {
+            return;
+        }
+        float left = morphFromL + (morphToL - morphFromL) * t;
+        float top = morphFromT + (morphToT - morphFromT) * t;
+        int width = Math.max(1, Math.round(morphFromW + (morphToW - morphFromW) * t));
+        int height = Math.max(1, Math.round(morphFromH + (morphToH - morphFromH) * t));
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) folderMorph.getLayoutParams();
+        lp.width = width;
+        lp.height = height;
+        lp.leftMargin = Math.round(left);
+        lp.topMargin = Math.round(top);
+        lp.gravity = Gravity.LEFT | Gravity.TOP;
+        folderMorph.setLayoutParams(lp);
+        if (folderMorphGlass != null) {
+            float radius = folderPlateRadius + (AndroidUtilities.dp(28) - folderPlateRadius) * t;
+            folderMorphGlass.setCornerRadius(radius);
+            folderMorph.invalidateOutline();
+        }
+        float preview = 1f - smoothStep(0.04f, 0.38f, t);
+        folderMorph.setImageAlpha(Math.round(255f * preview));
+        float morphAlpha = 1f - smoothStep(0.70f, 0.96f, t);
+        folderMorph.setAlpha(morphAlpha);
+        folderMorph.setVisibility(morphAlpha <= 0.01f ? GONE : VISIBLE);
     }
 
     private void animateFolder(boolean opening, Runnable end) {
@@ -2448,26 +2561,34 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (overlayDim != null) {
             overlayDim.setAlpha(clamped);
         }
-        float scaleX = folderFromScaleX + (1f - folderFromScaleX) * clamped;
-        float scaleY = folderFromScaleY + (1f - folderFromScaleY) * clamped;
-        if (!folderFromIcon) {
-            panel.setAlpha(clamped);
+        if (folderFromIcon) {
+            panel.setScaleX(1f);
+            panel.setScaleY(1f);
+            panel.setTranslationX(0f);
+            panel.setTranslationY(0f);
+            panel.setAlpha(smoothStep(0.68f, 0.94f, clamped));
+            layoutFolderMorph(clamped);
+            if (overlaySource != null) {
+                overlaySource.setAlpha(0f);
+            }
         } else {
-            panel.setAlpha(1f);
-        }
-        panel.setScaleX(scaleX);
-        panel.setScaleY(scaleY);
-        panel.setTranslationX(folderFromTx * (1f - clamped));
-        panel.setTranslationY(folderFromTy * (1f - clamped));
-        if (overlayGlass != null) {
-            float visual = folderPlateRadius + (AndroidUtilities.dp(28) - folderPlateRadius) * clamped;
-            float scale = Math.max(0.2f, Math.min(scaleX, scaleY));
-            overlayGlass.setCornerRadius(visual / scale);
-            panel.invalidateOutline();
-        }
-        if (overlaySource != null) {
-            float hide = Math.max(0f, Math.min(1f, (clamped - 0.08f) / 0.28f));
-            overlaySource.setAlpha(1f - hide);
+            float scaleX = folderFromScaleX + (1f - folderFromScaleX) * clamped;
+            float scaleY = folderFromScaleY + (1f - folderFromScaleY) * clamped;
+            panel.setAlpha(clamped);
+            panel.setScaleX(scaleX);
+            panel.setScaleY(scaleY);
+            panel.setTranslationX(folderFromTx * (1f - clamped));
+            panel.setTranslationY(folderFromTy * (1f - clamped));
+            if (overlayGlass != null) {
+                float visual = folderPlateRadius + (AndroidUtilities.dp(28) - folderPlateRadius) * clamped;
+                float scale = Math.max(0.2f, Math.min(scaleX, scaleY));
+                overlayGlass.setCornerRadius(visual / scale);
+                panel.invalidateOutline();
+            }
+            if (overlaySource != null) {
+                float hide = Math.max(0f, Math.min(1f, (clamped - 0.08f) / 0.28f));
+                overlaySource.setAlpha(1f - hide);
+            }
         }
         gridView.setPivotX(gridView.getWidth() / 2f);
         gridView.setPivotY(gridView.getHeight() / 2f);
@@ -2509,7 +2630,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             ViewGroup group = (ViewGroup) row;
             for (int c = 0; c < group.getChildCount(); c++) {
                 View icon = group.getChildAt(c);
-                if (overlayIconsSettled) {
+                if (overlayIconsSettled || folderFromIcon) {
                     icon.setAlpha(1f);
                     icon.setScaleX(1f);
                     icon.setScaleY(1f);
@@ -2591,12 +2712,6 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                 }
                 showAppMenu(user);
                 return true;
-            });
-            icon.setOnTouchListener((v, event) -> {
-                if (event.getAction() == MotionEvent.ACTION_DOWN && v.getParent() != null) {
-                    v.getParent().requestDisallowInterceptTouchEvent(true);
-                }
-                return false;
             });
             row.addView(icon, new LinearLayout.LayoutParams(cell, AndroidUtilities.dp(104)));
         }

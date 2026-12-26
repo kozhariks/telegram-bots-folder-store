@@ -35,7 +35,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -197,26 +196,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         gridView.setClipToPadding(false);
         gridView.setClipChildren(false);
         gridView.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
-        GridLayoutManager layoutManager = new GridLayoutManager(context, COLUMNS);
-        gridView.setLayoutManager(layoutManager);
+        gridView.setLayoutManager(new HomeGridLayoutManager());
         gridView.setOverScrollMode(OVER_SCROLL_NEVER);
         gridView.setVerticalScrollBarEnabled(false);
         gridView.setSelectorType(9);
         gridView.setSelectorDrawableColor(0);
         adapter = new GridAdapter();
-        layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-            @Override
-            public int getSpanSize(int position) {
-                Entry entry = adapter.getEntry(position);
-                if (entry != null && entry.type == Entry.HEADER) {
-                    return COLUMNS;
-                }
-                if (entry != null && entry.type == Entry.GROUP) {
-                    return BotsFolderStoreCatalog.span(entry.groupId, state);
-                }
-                return 1;
-            }
-        });
         gridView.setAdapter(adapter);
         gridView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
@@ -380,14 +365,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (callback != null) {
                 callback.onOpenWallpaper();
             }
-        }), new LinearLayout.LayoutParams(0, AndroidUtilities.dp(72), 1f));
-        editBar.addView(editBarButton(context, BotsFolderStrings.effects(), v -> showEffectsSheet()), new LinearLayout.LayoutParams(0, AndroidUtilities.dp(72), 1f));
-        editBar.addView(editBarButton(context, BotsFolderStrings.settings(), v -> {
-            if (callback != null) {
-                callback.onOpenSettings();
-            }
-        }), new LinearLayout.LayoutParams(0, AndroidUtilities.dp(72), 1f));
-        addView(editBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 88, Gravity.BOTTOM, 12, 0, 12, 12));
+        }), editBarButtonParams(true));
+        editBar.addView(editBarButton(context, BotsFolderStrings.effects(), v -> showEffectsSheet()), editBarButtonParams(false));
+        editBar.addView(editBarButton(context, BotsFolderStrings.settings(), v -> showHomeSettingsSheet()), editBarButtonParams(false));
+        addView(editBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 64, Gravity.BOTTOM, 16, 0, 16, 16));
 
         dockView = new FrameLayout(context);
         dockView.setClipChildren(false);
@@ -528,10 +509,10 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     }
 
     public void syncScrollToOffset(int scrollYOffset) {
-        if (!(gridView.getLayoutManager() instanceof GridLayoutManager) || adapter.getItemCount() == 0) {
+        if (!(gridView.getLayoutManager() instanceof HomeGridLayoutManager) || adapter.getItemCount() == 0) {
             return;
         }
-        ((GridLayoutManager) gridView.getLayoutManager()).scrollToPositionWithOffset(0, scrollYOffset);
+        ((HomeGridLayoutManager) gridView.getLayoutManager()).scrollToOffset(-scrollYOffset);
     }
 
     private void applyHomeLabel(TextView view) {
@@ -776,7 +757,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         applyEditingVisuals();
         removeCallbacks(editMotion);
         if (doneView != null) {
-            doneView.setVisibility(editingLayout ? VISIBLE : GONE);
+            doneView.setVisibility(GONE);
         }
         if (settingsView != null) {
             settingsView.setVisibility(GONE);
@@ -802,6 +783,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         return editingLayout;
     }
 
+    private LinearLayout.LayoutParams editBarButtonParams(boolean first) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(40), 1f);
+        lp.leftMargin = first ? 0 : AndroidUtilities.dp(10);
+        return lp;
+    }
+
     private TextView editBarButton(Context context, String title, View.OnClickListener listener) {
         TextView button = new TextView(context);
         button.setText(title);
@@ -810,15 +797,79 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         button.setGravity(Gravity.CENTER);
         button.setTextColor(0xFFFFFFFF);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(AndroidUtilities.dp(18));
+        bg.setCornerRadius(AndroidUtilities.dp(16));
         bg.setColor(0xCC1C1C1E);
         button.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(56), 1f);
-        lp.leftMargin = AndroidUtilities.dp(6);
-        lp.rightMargin = AndroidUtilities.dp(6);
-        button.setLayoutParams(lp);
         button.setOnClickListener(listener);
         return button;
+    }
+
+    private View toggleRow(String title, boolean on, Runnable toggle) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(4));
+        TextView label = new TextView(getContext());
+        label.setText(title);
+        label.setTextColor(0xFFFFFFFF);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View toggleView = new View(getContext()) {
+            boolean checked = on;
+            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final RectF rect = new RectF();
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                float h = getHeight();
+                float w = getWidth();
+                rect.set(0, 0, w, h);
+                paint.setColor(checked ? 0xFF2A9DFF : 0xFF5C5C5E);
+                canvas.drawRoundRect(rect, h / 2f, h / 2f, paint);
+                float r = h / 2f - AndroidUtilities.dp(2);
+                float cx = checked ? w - h / 2f : h / 2f;
+                paint.setColor(0xFFFFFFFF);
+                canvas.drawCircle(cx, h / 2f, r, paint);
+            }
+
+            @Override
+            public boolean performClick() {
+                checked = !checked;
+                invalidate();
+                toggle.run();
+                return super.performClick();
+            }
+        };
+        toggleView.setClickable(true);
+        toggleView.setOnClickListener(v -> {});
+        row.addView(toggleView, new LinearLayout.LayoutParams(AndroidUtilities.dp(46), AndroidUtilities.dp(28)));
+        row.setOnClickListener(v -> toggleView.performClick());
+        return row;
+    }
+
+    private void showHomeSettingsSheet() {
+        hideEffectsSheet();
+        effectsSheet = new FrameLayout(getContext());
+        effectsSheet.setBackgroundColor(0x66000000);
+        effectsSheet.setOnClickListener(v -> hideEffectsSheet());
+        LinearLayout panel = new LinearLayout(getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(16), AndroidUtilities.dp(18), AndroidUtilities.dp(18));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(AndroidUtilities.dp(22));
+        bg.setColor(0xF21C1C1E);
+        panel.setBackground(bg);
+        panel.setOnClickListener(v -> {});
+        TextView title = new TextView(getContext());
+        title.setText(BotsFolderStrings.settings());
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setGravity(Gravity.CENTER);
+        panel.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        panel.addView(toggleRow(BotsFolderStrings.iphoneGroups(), BotsFolderViewHelper.isIphoneFolders(), BotsFolderViewHelper::toggleIphoneFolders), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        effectsSheet.addView(panel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 16, 0, 16, 108));
+        addView(effectsSheet, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
 
     private void showAppMenu(TLRPC.User user) {
@@ -866,21 +917,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         title.setTypeface(AndroidUtilities.bold());
         title.setGravity(Gravity.CENTER);
         panel.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView blur = new TextView(getContext());
-        blur.setText(BotsFolderStrings.wallpaperBlurToggle());
-        blur.setTextColor(0xFFFFFFFF);
-        blur.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        blur.setPadding(0, AndroidUtilities.dp(16), 0, AndroidUtilities.dp(8));
-        blur.setOnClickListener(v -> {
+        panel.addView(toggleRow(BotsFolderStrings.wallpaperBlurToggle(), BotsFolderViewHelper.isHomeWallpaperBlur(), () -> {
             BotsFolderViewHelper.toggleHomeWallpaperBlur();
             wallpaperView.invalidate();
-            blur.setAlpha(BotsFolderViewHelper.isHomeWallpaperBlur() ? 1f : 0.55f);
             if (onScrollInvalidate != null) {
                 onScrollInvalidate.run();
             }
-        });
-        blur.setAlpha(BotsFolderViewHelper.isHomeWallpaperBlur() ? 1f : 0.55f);
-        panel.addView(blur, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         effectsSheet.addView(panel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 16, 0, 16, 108));
         addView(effectsSheet, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
@@ -1832,20 +1875,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             if (localX < child.getX() || localX > child.getX() + child.getWidth()) {
                 continue;
             }
-            float rowTop = child.getY();
-            float rowBottom = child.getY() + child.getHeight();
-            for (int j = 0; j < gridView.getChildCount(); j++) {
-                View other = gridView.getChildAt(j);
-                if (Math.abs(other.getY() - child.getY()) <= AndroidUtilities.dp(2)) {
-                    rowTop = Math.min(rowTop, other.getY());
-                    rowBottom = Math.max(rowBottom, other.getY() + other.getHeight());
-                }
-            }
-            if (localY < rowTop || localY > rowBottom) {
+            if (localY < child.getY() || localY > child.getY() + child.getHeight()) {
                 continue;
             }
             float dx = localX - (child.getX() + child.getWidth() / 2f);
-            float dy = localY - (rowTop + rowBottom) / 2f;
+            float dy = localY - (child.getY() + child.getHeight() / 2f);
             float distance = dx * dx + dy * dy;
             if (distance < bestDistance) {
                 bestDistance = distance;
@@ -2101,6 +2135,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
     private float folderFromTy;
     private float folderPlateRadius;
     private boolean folderFromIcon;
+    private int folderBlurRadius = -1;
 
     private void removeOverlayNow() {
         if (folderAnimator != null) {
@@ -2132,6 +2167,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         if (Build.VERSION.SDK_INT >= 31) {
             gridView.setRenderEffect(null);
         }
+        folderBlurRadius = -1;
     }
 
     private GradientDrawable glassDrawable(int radiusDp) {
@@ -2232,7 +2268,11 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         root.setAlpha(0f);
         panel.setAlpha(1f);
         final View openSource = source;
-        panel.post(() -> startFolderOpen(panel, openSource, 0));
+        if (panel.getWidth() > 0 && panel.getHeight() > 0) {
+            startFolderOpen(panel, openSource, 0);
+        } else {
+            panel.post(() -> startFolderOpen(panel, openSource, 0));
+        }
     }
 
     private void startFolderOpen(View panel, View source, int attempt) {
@@ -2358,10 +2398,13 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         gridView.setScaleY(gridScale);
         if (Build.VERSION.SDK_INT >= 31) {
             int blur = Math.round(AndroidUtilities.dp(16) * clamped);
-            if (blur <= 0) {
-                gridView.setRenderEffect(null);
-            } else {
-                gridView.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+            if (blur != folderBlurRadius) {
+                folderBlurRadius = blur;
+                if (blur <= 0) {
+                    gridView.setRenderEffect(null);
+                } else {
+                    gridView.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+                }
             }
         }
         applyOverlayIconProgress(clamped);
@@ -3049,6 +3092,132 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         return Math.max(0, count);
     }
 
+    private class HomeGridLayoutManager extends RecyclerView.LayoutManager {
+        private int scrollOffset;
+        private int contentHeight;
+
+        @Override
+        public RecyclerView.LayoutParams generateDefaultLayoutParams() {
+            return new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(CELL_HEIGHT_DP));
+        }
+
+        @Override
+        public boolean canScrollVertically() {
+            return true;
+        }
+
+        void scrollToOffset(int offset) {
+            int max = Math.max(0, contentHeight - getHeight());
+            scrollOffset = Math.max(0, Math.min(max, offset));
+            requestLayout();
+        }
+
+        @Override
+        public void onLayoutChildren(RecyclerView.Recycler recycler, RecyclerView.State state) {
+            detachAndScrapAttachedViews(recycler);
+            if (adapter == null || getItemCount() == 0 || getWidth() == 0) {
+                contentHeight = 0;
+                return;
+            }
+            int width = getWidth() - getPaddingLeft() - getPaddingRight();
+            int columnWidth = Math.max(1, width / COLUMNS);
+            int cellHeight = AndroidUtilities.dp(CELL_HEIGHT_DP);
+            boolean[] occupied = new boolean[Math.max(COLUMNS, getItemCount() * COLUMNS * 2)];
+            int cursor = 0;
+            int maxBottom = 0;
+            for (int position = 0; position < getItemCount(); position++) {
+                Entry entry = adapter.getEntry(position);
+                int span = 1;
+                int rows = 1;
+                if (entry != null && entry.type == Entry.GROUP) {
+                    span = Math.max(1, Math.min(COLUMNS, BotsFolderStoreCatalog.span(entry.groupId, BotsFolderStoreView.this.state)));
+                    rows = Math.max(1, BotsFolderStoreCatalog.stackRows(entry.groupId, entry.preview == null ? 0 : entry.preview.size(), BotsFolderStoreView.this.state));
+                } else if (entry != null && entry.type == Entry.HEADER) {
+                    span = COLUMNS;
+                }
+                while (true) {
+                    if (cursor + rows * COLUMNS >= occupied.length) {
+                        occupied = java.util.Arrays.copyOf(occupied, occupied.length + COLUMNS * 4);
+                    }
+                    int column = cursor % COLUMNS;
+                    if (column + span > COLUMNS) {
+                        cursor += COLUMNS - column;
+                        continue;
+                    }
+                    boolean free = true;
+                    for (int row = 0; row < rows && free; row++) {
+                        for (int col = 0; col < span; col++) {
+                            if (occupied[cursor + row * COLUMNS + col]) {
+                                free = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (free) {
+                        break;
+                    }
+                    cursor++;
+                }
+                for (int row = 0; row < rows; row++) {
+                    for (int col = 0; col < span; col++) {
+                        occupied[cursor + row * COLUMNS + col] = true;
+                    }
+                }
+                int column = cursor % COLUMNS;
+                int row = cursor / COLUMNS;
+                int left = getPaddingLeft() + column * columnWidth;
+                int top = getPaddingTop() + row * cellHeight - scrollOffset;
+                int childWidth = columnWidth * span;
+                int childHeight = cellHeight * rows;
+                View child = recycler.getViewForPosition(position);
+                addView(child);
+                child.measure(
+                        View.MeasureSpec.makeMeasureSpec(childWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(childHeight, View.MeasureSpec.EXACTLY));
+                layoutDecorated(child, left, top, left + childWidth, top + childHeight);
+                maxBottom = Math.max(maxBottom, getPaddingTop() + (row + rows) * cellHeight);
+                cursor += span;
+            }
+            contentHeight = maxBottom + getPaddingBottom();
+            int maxScroll = Math.max(0, contentHeight - getHeight());
+            if (scrollOffset > maxScroll) {
+                scrollOffset = maxScroll;
+            }
+        }
+
+        @Override
+        public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+            int max = Math.max(0, contentHeight - getHeight());
+            int next = Math.max(0, Math.min(max, scrollOffset + dy));
+            int consumed = next - scrollOffset;
+            if (consumed != 0) {
+                scrollOffset = next;
+                offsetChildrenVertical(-consumed);
+            }
+            return consumed;
+        }
+
+        @Override
+        public int computeVerticalScrollOffset(RecyclerView.State state) {
+            return scrollOffset;
+        }
+
+        @Override
+        public int computeVerticalScrollRange(RecyclerView.State state) {
+            return Math.max(contentHeight, getHeight());
+        }
+
+        @Override
+        public int computeVerticalScrollExtent(RecyclerView.State state) {
+            return getHeight();
+        }
+
+        @Override
+        public void scrollToPosition(int position) {
+            scrollToOffset(0);
+        }
+    }
+
     private static class Entry {
         static final int HEADER = 0;
         static final int APP = 1;
@@ -3226,19 +3395,12 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
                     }
                 }
             }
-            for (int i = 0; i < grid.size(); ) {
+            for (int i = 0; i < grid.size(); i++) {
                 Entry cell = grid.get(i);
-                if (cell == null) {
-                    entries.add(new Entry(Entry.SPACER));
-                    i++;
+                if (cell != null && cell.type == Entry.HOLD) {
                     continue;
                 }
-                entries.add(cell);
-                int span = 1;
-                if (cell.type == Entry.GROUP) {
-                    span = Math.max(1, Math.min(COLUMNS, BotsFolderStoreCatalog.span(cell.groupId, state)));
-                }
-                i += span;
+                entries.add(cell == null ? new Entry(Entry.SPACER) : cell);
             }
         }
 
@@ -3409,12 +3571,6 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(hot ? 0x3DFFFFFF : 0x1AFFFFFF);
             canvas.drawRoundRect(slot, radius, radius, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(1)));
-            paint.setColor(hot ? 0xEEFFFFFF : 0xB3FFFFFF);
-            float inset = paint.getStrokeWidth() / 2f;
-            rect.set(slot.left + inset, slot.top + inset, slot.right - inset, slot.bottom - inset);
-            canvas.drawRoundRect(rect, Math.max(0f, radius - inset), Math.max(0f, radius - inset), paint);
         }
     }
 
@@ -3656,6 +3812,8 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             stackRows = 1;
             if ("stack".equals(this.form)) {
                 stackRows = "xxl".equals(this.shape) ? 4 : "large".equals(this.shape) ? 3 : 2;
+            } else if ("large".equals(this.shape) || "xxl".equals(this.shape)) {
+                stackRows = 2;
             }
             nameView.setText(title);
             requestLayout();
@@ -3774,14 +3932,6 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
             plateRect.set(plate.getLeft(), plate.getTop(), plate.getRight(), plate.getBottom());
             float radius = "compact".equals(shape) ? AndroidUtilities.dp(16) : AndroidUtilities.dp(22);
             canvas.drawRoundRect(plateRect, radius, radius, platePaint);
-            if (editBadge) {
-                platePaint.setStyle(Paint.Style.STROKE);
-                platePaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(1)));
-                platePaint.setColor(0x8CFFFFFF);
-                float inset = platePaint.getStrokeWidth() / 2f;
-                canvas.drawRoundRect(plateRect.left + inset, plateRect.top + inset, plateRect.right - inset, plateRect.bottom - inset, Math.max(0f, radius - inset), Math.max(0f, radius - inset), platePaint);
-                platePaint.setStyle(Paint.Style.FILL);
-            }
             boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
             platePaint.setColor(dark ? 0x33FFFFFF : 0x14000000);
             super.dispatchDraw(canvas);
@@ -3820,16 +3970,7 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int height = "xxl".equals(shape) ? 210 : "large".equals(shape) ? 200 : CELL_HEIGHT_DP;
-            if ("stack".equals(form)) {
-                int spec = MeasureSpec.getSize(heightMeasureSpec);
-                if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY && spec > AndroidUtilities.dp(CELL_HEIGHT_DP)) {
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                    return;
-                }
-                // The plate is drawn across the reserved cells below, so this row stays one cell tall.
-                height = CELL_HEIGHT_DP;
-            }
+            int height = Math.max(1, stackRows) * CELL_HEIGHT_DP;
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(height), MeasureSpec.EXACTLY));
         }
 
@@ -3982,15 +4123,6 @@ public class BotsFolderStoreView extends FrameLayout implements NotificationCent
         @Override
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
-            if (editBadge && imageView.getVisibility() == View.VISIBLE) {
-                editBadgePaint.setStyle(Paint.Style.STROKE);
-                editBadgePaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dp(1)));
-                editBadgePaint.setColor(0x8CFFFFFF);
-                float inset = editBadgePaint.getStrokeWidth() / 2f;
-                float radius = Math.max(0f, Math.round(AndroidUtilities.dp(60) * 0.25f) - inset);
-                canvas.drawRoundRect(imageView.getLeft() + inset, imageView.getTop() + inset, imageView.getRight() - inset, imageView.getBottom() - inset, radius, radius, editBadgePaint);
-                editBadgePaint.setStyle(Paint.Style.FILL);
-            }
             if (editBadge && imageView.getVisibility() == View.VISIBLE) {
                 editBadgePaint.setColor(0xCCF2F2F2);
                 float radius = AndroidUtilities.dp(7);

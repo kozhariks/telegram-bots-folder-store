@@ -198,12 +198,13 @@ enum BotsFolderStoreCatalog {
         }
     }
 
-    /// Vertical plate height in home-grid cells: 2, 3 or 4.
+    /// Vertical plate height in home-grid cells. A large or XXL square covers two rows.
     static func stackRows(for groupId: String, state: State) -> Int {
+        let groupShape = shape(for: groupId, state: state)
         if form(for: groupId, state: state) != "stack" {
-            return 1
+            return groupShape == "large" || groupShape == "xxl" ? 2 : 1
         }
-        switch shape(for: groupId, state: state) {
+        switch groupShape {
         case "xxl":
             return 4
         case "large":

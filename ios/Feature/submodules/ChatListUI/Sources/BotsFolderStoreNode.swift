@@ -283,6 +283,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         let settingsWidth = max(72, self.settingsButton.bounds.width + 8)
         self.settingsButton.frame = CGRect(x: size.width - settingsWidth - 12, y: insets.top - 36, width: settingsWidth, height: 32)
         self.settingsButton.isHidden = true
+        self.searchField.isHidden = self.editingLayout
         if self.editingLayout {
             self.searchField.frame.size.width = max(80, size.width - doneWidth - 36)
         }
@@ -292,10 +293,11 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         let dockFrame = CGRect(x: 12, y: size.height - dockBottom - dockHeight, width: size.width - 24, height: dockHeight)
         transition.updateFrame(view: self.dock, frame: dockFrame)
         self.editBar.frame = dockFrame
-        let barWidth = floor((dockFrame.width - 16) / 3)
-        self.wallpaperButton.frame = CGRect(x: 4, y: 16, width: barWidth, height: 56)
-        self.effectsButton.frame = CGRect(x: 8 + barWidth, y: 16, width: barWidth, height: 56)
-        self.barSettingsButton.frame = CGRect(x: 12 + barWidth * 2, y: 16, width: barWidth, height: 56)
+        let gap: CGFloat = 10
+        let barWidth = floor((dockFrame.width - gap * 2) / 3)
+        self.wallpaperButton.frame = CGRect(x: 0, y: 26, width: barWidth, height: 40)
+        self.effectsButton.frame = CGRect(x: barWidth + gap, y: 26, width: barWidth, height: 40)
+        self.barSettingsButton.frame = CGRect(x: (barWidth + gap) * 2, y: 26, width: barWidth, height: 40)
         self.editBar.isHidden = !self.editingLayout
         self.dockHint.frame = CGRect(x: 16, y: dockFrame.minY - 22, width: size.width - 32, height: 18)
 
@@ -705,7 +707,40 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     @objc private func openSettingsFromEdit() {
-        self.openChatSettings?()
+        self.showHomeSettingsSheet()
+    }
+
+    private func showHomeSettingsSheet() {
+        self.hideEffectsSheet()
+        let sheet = UIView(frame: self.view.bounds)
+        sheet.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        let panel = UIView(frame: CGRect(x: 16, y: self.view.bounds.height - 220, width: self.view.bounds.width - 32, height: 108))
+        panel.backgroundColor = UIColor(white: 0.11, alpha: 0.96)
+        panel.layer.cornerRadius = 22
+        let title = UILabel(frame: CGRect(x: 16, y: 14, width: panel.bounds.width - 32, height: 22))
+        title.text = BotsFolderStrings.settings
+        title.textColor = .white
+        title.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        title.textAlignment = .center
+        panel.addSubview(title)
+        let label = UILabel(frame: CGRect(x: 16, y: 52, width: panel.bounds.width - 84, height: 32))
+        label.text = BotsFolderStrings.iphoneGroups
+        label.textColor = .white
+        label.font = UIFont.systemFont(ofSize: 15)
+        panel.addSubview(label)
+        let toggle = UISwitch(frame: CGRect(x: panel.bounds.width - 68, y: 52, width: 51, height: 32))
+        toggle.isOn = BotsFolderStoreCatalog.iphoneFoldersEnabled()
+        toggle.addTarget(self, action: #selector(self.toggleIphoneGroups(_:)), for: .valueChanged)
+        panel.addSubview(toggle)
+        sheet.addSubview(panel)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(self.hideEffectsSheetTap))
+        sheet.addGestureRecognizer(tap)
+        self.view.addSubview(sheet)
+        self.effectsSheet = sheet
+    }
+
+    @objc private func toggleIphoneGroups(_ sender: UISwitch) {
+        BotsFolderStoreCatalog.setIphoneFoldersEnabled(sender.isOn)
     }
 
     @objc private func openWallpaperFromEdit() {
@@ -732,7 +767,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         button.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         button.setTitleColor(.white, for: .normal)
         button.backgroundColor = UIColor(white: 0.11, alpha: 0.82)
-        button.layer.cornerRadius = 18
+        button.layer.cornerRadius = 16
         button.addTarget(self, action: action, for: .touchUpInside)
     }
 
@@ -770,14 +805,15 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         title.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
         title.textAlignment = .center
         panel.addSubview(title)
-        let blur = UIButton(type: .system)
-        blur.frame = CGRect(x: 16, y: 48, width: panel.bounds.width - 32, height: 40)
-        blur.setTitle(BotsFolderStrings.wallpaperBlurToggle, for: .normal)
-        blur.setTitleColor(.white, for: .normal)
-        blur.contentHorizontalAlignment = .left
-        blur.alpha = BotsFolderStoreHelper.isWallpaperBlur() ? 1 : 0.55
-        blur.addTarget(self, action: #selector(self.toggleWallpaperBlur), for: .touchUpInside)
+        let blur = UILabel(frame: CGRect(x: 16, y: 52, width: panel.bounds.width - 84, height: 32))
+        blur.text = BotsFolderStrings.wallpaperBlurToggle
+        blur.textColor = .white
+        blur.font = UIFont.systemFont(ofSize: 15)
         panel.addSubview(blur)
+        let blurSwitch = UISwitch(frame: CGRect(x: panel.bounds.width - 68, y: 52, width: 51, height: 32))
+        blurSwitch.isOn = BotsFolderStoreHelper.isWallpaperBlur()
+        blurSwitch.addTarget(self, action: #selector(self.toggleWallpaperBlur), for: .valueChanged)
+        panel.addSubview(blurSwitch)
         sheet.addSubview(panel)
         let tap = UITapGestureRecognizer(target: self, action: #selector(self.hideEffectsSheetTap))
         sheet.addGestureRecognizer(tap)
@@ -1855,9 +1891,6 @@ private final class BotsHomeSlotView: UIView {
         let path = UIBezierPath(roundedRect: tile.insetBy(dx: line / 2, dy: line / 2), cornerRadius: max(0, radius - line / 2))
         UIColor.white.withAlphaComponent(self.hot ? 0.28 : 0.16).setFill()
         path.fill()
-        UIColor.white.withAlphaComponent(self.hot ? 0.95 : 0.7).setStroke()
-        path.lineWidth = line
-        path.stroke()
     }
 }
 
@@ -1918,7 +1951,7 @@ private final class BotsFolderPlateView: UIView {
         self.badge.isHidden = unread <= 0 && !fresh
         self.badge.text = unread > 0 ? (unread > 99 ? "99+" : "\(unread)") : ""
         self.minus.isHidden = !editing
-        self.border.isHidden = !editing
+        self.border.isHidden = true
         self.setNeedsLayout()
     }
 
@@ -2078,7 +2111,7 @@ private final class BotsFolderIconView: UIView {
         self.badge.isHidden = unread <= 0 && !fresh
         self.badge.text = unread > 0 ? (unread > 99 ? "99+" : "\(unread)") : ""
         self.minus.isHidden = !editing
-        self.border.isHidden = !editing
+        self.border.isHidden = true
         self.setNeedsLayout()
     }
 

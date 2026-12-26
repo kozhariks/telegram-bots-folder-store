@@ -142,10 +142,6 @@ public final class BotsFolderStoreCatalog {
     }
 
     public static String form(String groupId, State state) {
-        String form = state.forms.get(groupId);
-        if ("stack".equals(form)) {
-            return "stack";
-        }
         return "square";
     }
 
@@ -189,25 +185,7 @@ public final class BotsFolderStoreCatalog {
         if (TextUtils.isEmpty(groupId) || TextUtils.isEmpty(title)) {
             return false;
         }
-        String localized = BotsFolderStrings.groupTitle(groupId);
-        return title.equals(localized)
-                || title.equalsIgnoreCase(groupId)
-                || title.equalsIgnoreCase("Other")
-                || title.equalsIgnoreCase("Shopping")
-                || title.equalsIgnoreCase("Games")
-                || title.equalsIgnoreCase("Finance")
-                || title.equalsIgnoreCase("Services")
-                || title.equalsIgnoreCase("Media")
-                || title.equalsIgnoreCase("Utilities")
-                || title.equalsIgnoreCase("New")
-                || title.equals("Другое")
-                || title.equals("Покупки")
-                || title.equals("Игры")
-                || title.equals("Финансы")
-                || title.equals("Сервисы")
-                || title.equals("Медиа")
-                || title.equals("Утилиты")
-                || title.equals("Новые");
+        return BotsFolderStrings.isBuiltInGroupTitle(groupId, title);
     }
 
     public static void setTitle(String groupId, String title, State state) {

@@ -2,30 +2,108 @@ package org.telegram.ui.Components;
 
 import org.telegram.messenger.LocaleController;
 
+import java.util.ArrayList;
 import java.util.Locale;
 
 /**
  * Strings added by the Mini App home screen.
- * Follows the Telegram language: Russian or English.
+ * Follows the Telegram language.
  */
 public final class BotsFolderStrings {
 
     private BotsFolderStrings() {
     }
 
-    public static boolean russian() {
+    public static String languageTag() {
         try {
             Locale locale = LocaleController.getInstance().getCurrentLocale();
-            if (locale != null && locale.getLanguage() != null) {
-                return locale.getLanguage().toLowerCase(Locale.ROOT).startsWith("ru");
+            if (locale != null) {
+                String tag = locale.toLanguageTag();
+                if (tag != null && !tag.isEmpty() && !"und".equalsIgnoreCase(tag)) {
+                    return tag;
+                }
+                if (locale.getLanguage() != null) {
+                    return locale.getLanguage();
+                }
             }
         } catch (Throwable ignored) {
         }
-        return false;
+        return "en";
+    }
+
+    public static String normalizedLanguage(String raw) {
+        if (raw == null) {
+            return "en";
+        }
+        String code = raw.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        if (code.startsWith("zh-hant") || code.startsWith("zh-tw") || code.startsWith("zh-hk") || code.startsWith("zh-mo")) {
+            return "zh-hant";
+        }
+        if (code.startsWith("zh")) {
+            return "zh-hans";
+        }
+        if (code.startsWith("pt")) {
+            return "pt";
+        }
+        if (code.startsWith("nb") || "no".equals(code) || code.startsWith("no-")) {
+            return "nb";
+        }
+        if ("in".equals(code) || code.startsWith("id")) {
+            return "id";
+        }
+        if ("tl".equals(code) || code.startsWith("fil")) {
+            return "fil";
+        }
+        if (code.startsWith("iw") || code.startsWith("he")) {
+            return "he";
+        }
+        int dash = code.indexOf('-');
+        if (dash > 0) {
+            return code.substring(0, dash);
+        }
+        return code.isEmpty() ? "en" : code;
+    }
+
+    public static boolean russian() {
+        return "ru".equals(normalizedLanguage(languageTag()));
     }
 
     public static String t(String english, String russian) {
-        return russian() ? russian : english;
+        String code = normalizedLanguage(languageTag());
+        if ("ru".equals(code)) {
+            return russian;
+        }
+        String translated = BotsFolderTranslations.lookup(english, code);
+        return translated != null ? translated : english;
+    }
+
+    public static boolean isBuiltInGroupTitle(String id, String title) {
+        if (id == null || title == null) {
+            return false;
+        }
+        if (title.equalsIgnoreCase(id) || title.equalsIgnoreCase(groupTitle(id))) {
+            return true;
+        }
+        String russian;
+        if ("shopping".equals(id)) russian = "Покупки";
+        else if ("games".equals(id)) russian = "Игры";
+        else if ("finance".equals(id)) russian = "Финансы";
+        else if ("services".equals(id)) russian = "Сервисы";
+        else if ("media".equals(id)) russian = "Медиа";
+        else if ("utilities".equals(id)) russian = "Утилиты";
+        else if ("other".equals(id)) russian = "Другое";
+        else if ("new".equals(id)) russian = "Новые";
+        else russian = "Папка";
+        if (title.equalsIgnoreCase(russian)) {
+            return true;
+        }
+        ArrayList<String> titles = BotsFolderTranslations.groupTitles(id);
+        for (int i = 0; i < titles.size(); i++) {
+            if (title.equalsIgnoreCase(titles.get(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static String settings() {

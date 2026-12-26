@@ -1387,9 +1387,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             }
             self.botsHomeEditing = false
             self.updateBotsHomeChrome()
-            self.chatListDisplayNode.effectiveContainerNode.updateState { state in
-                return state
-            }
+            self.primaryContext?.refreshBotsHomeButtons()
             if let layout = self.validLayout {
                 self.updateLayout(layout: layout, transition: .animated(duration: 0.2, curve: .easeInOut))
             }
@@ -4808,6 +4806,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             self.chatListDisplayNode.currentBotsStore?.setAppSearch("", active: false)
         }
         self.updateBotsHomeChrome()
+        self.primaryContext?.refreshBotsHomeButtons()
         if let layout = self.validLayout {
             self.updateLayout(layout: layout, transition: .animated(duration: 0.2, curve: .easeInOut))
         }
@@ -6951,6 +6950,11 @@ private final class ChatListLocationContext {
     var rightButton: NavigationBarComponent.Button?
     var proxyButton: NavigationBarComponent.Button?
     var storyButton: NavigationBarComponent.Button?
+    private var replayChatListUpdate: (() -> Void)?
+
+    func refreshBotsHomeButtons() {
+        self.replayChatListUpdate?()
+    }
     
     var rightButtons: [NavigationBarComponent.Button] {
         var result: [NavigationBarComponent.Button] = []
@@ -7368,6 +7372,18 @@ private final class ChatListLocationContext {
         presentationData: PresentationData,
         storyPostingAvailable: Bool
     ) {
+        self.replayChatListUpdate = { [weak self] in
+            self?.updateChatList(
+                networkState: networkState,
+                proxy: proxy,
+                passcode: passcode,
+                stateAndFilterId: stateAndFilterId,
+                isReorderingTabs: isReorderingTabs,
+                peerStatus: peerStatus,
+                presentationData: presentationData,
+                storyPostingAvailable: storyPostingAvailable
+            )
+        }
         let defaultTitle: String
         switch location {
         case let .chatList(groupId):

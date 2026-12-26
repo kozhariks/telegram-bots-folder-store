@@ -74,6 +74,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     private var overlay: UIView?
     private var overlayDim: UIView?
     private var overlayPanel: UIView?
+    private var overlayScroll: UIScrollView?
+    private var overlayIconsSettled = false
     private var overlayGroupId: String?
     private var overlayIcons: [BotsFolderIconView] = []
     private var overlaySourceView: UIView?
@@ -718,14 +720,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 
     private func slotView(for cell: Cell, hot: Bool) -> UIView {
-        let slot = UIView(frame: CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height))
-        let plate = UIView(frame: CGRect(x: floor((cell.frame.width - 60) / 2), y: 6, width: 60, height: 60))
-        plate.backgroundColor = UIColor.white.withAlphaComponent(hot ? 0.28 : 0.16)
-        plate.layer.cornerRadius = 16
-        plate.layer.borderWidth = hot ? 2 : 1
-        plate.layer.borderColor = UIColor.white.withAlphaComponent(hot ? 0.95 : 0.55).cgColor
-        slot.addSubview(plate)
-        slot.isUserInteractionEnabled = false
+        let slot = BotsHomeSlotView(frame: CGRect(x: 0, y: 0, width: cell.frame.width, height: cell.frame.height))
+        slot.hot = hot
         return slot
     }
 
@@ -1328,9 +1324,15 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         dim.alpha = 0
         overlay.addSubview(dim)
         self.overlayDim = dim
-        let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+        let panel = UIView()
         panel.clipsToBounds = true
         panel.layer.cornerRadius = 28
+        panel.layer.cornerCurve = .circular
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+        blur.frame = panel.bounds
+        blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        blur.isUserInteractionEnabled = false
+        panel.addSubview(blur)
         let title = UILabel()
         title.text = BotsFolderStoreCatalog.title(for: groupId, state: self.state)
         title.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
@@ -1348,9 +1350,13 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         hint.numberOfLines = 2
         hint.isHidden = groupId != BotsFolderStoreCatalog.newGroup
         let scroll = UIScrollView()
-        panel.contentView.addSubview(title)
-        panel.contentView.addSubview(hint)
-        panel.contentView.addSubview(scroll)
+        scroll.delegate = self
+        scroll.clipsToBounds = true
+        panel.addSubview(title)
+        panel.addSubview(hint)
+        panel.addSubview(scroll)
+        self.overlayScroll = scroll
+        self.overlayIconsSettled = false
         overlay.addSubview(panel)
         self.view.addSubview(overlay)
         self.overlay = overlay
@@ -1377,8 +1383,9 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         let iconWidth = floor(scroll.bounds.width / 4)
         for (index, icon) in self.overlayIcons.enumerated() {
             icon.frame = CGRect(x: CGFloat(index % 4) * iconWidth, y: CGFloat(index / 4) * 96, width: iconWidth, height: 90)
-            icon.alpha = 0
-            icon.transform = CGAffineTransform(scaleX: 0.72, y: 0.72)
+            let visible = icon.frame.minY < scroll.bounds.height
+            icon.alpha = visible ? 0 : 1
+            icon.transform = visible ? CGAffineTransform(scaleX: 0.72, y: 0.72) : .identity
         }
         scroll.contentSize = CGSize(width: scroll.bounds.width, height: CGFloat(rows) * 96)
         let sourceView = self.groupView(groupId)
@@ -1404,11 +1411,31 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             self.scrollView.transform = CGAffineTransform(scaleX: 0.955, y: 0.955)
             sourceView?.alpha = 0
         }
-        for (index, icon) in self.overlayIcons.enumerated() {
-            UIView.animate(withDuration: 0.26, delay: 0.16 + Double(index) * 0.02, options: [.curveEaseOut]) {
+        for (index, icon) in self.overlayIcons.enumerated() where icon.alpha < 1 {
+            UIView.animate(withDuration: 0.26, delay: 0.16 + Double(index) * 0.02, options: [.curveEaseOut, .allowUserInteraction]) {
                 icon.alpha = 1
                 icon.transform = .identity
             }
+        }
+        let settle = 0.16 + Double(max(0, self.overlayIcons.count - 1)) * 0.02 + 0.3
+        DispatchQueue.main.asyncAfter(deadline: .now() + settle) { [weak self] in
+            guard let self, self.overlayScroll === scroll else { return }
+            self.overlayIconsSettled = true
+            self.revealOverlayIcons()
+        }
+    }
+
+    public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView === self.overlayScroll, scrollView.contentOffset.y > 0.5 || scrollView.isDragging || scrollView.isDecelerating || self.overlayIconsSettled {
+            self.revealOverlayIcons()
+        }
+    }
+
+    private func revealOverlayIcons() {
+        for icon in self.overlayIcons {
+            icon.layer.removeAllAnimations()
+            icon.alpha = 1
+            icon.transform = .identity
         }
     }
 
@@ -1480,6 +1507,8 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
         self.overlay = nil
         self.overlayDim = nil
         self.overlayPanel = nil
+        self.overlayScroll = nil
+        self.overlayIconsSettled = false
         self.overlayGroupId = nil
         self.overlayIcons.removeAll()
         self.overlayClosing = false
@@ -1516,7 +1545,7 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
             onDone: { [weak self] title, shape, form in
                 guard let self else { return }
                 self.state.shapes[groupId] = shape
-                self.state.forms[groupId] = form
+                self.state.forms[groupId] = "square"
                 BotsFolderStoreCatalog.setTitle(groupId, title: title, state: &self.state)
                 self.shapeSheet?.removeFromSuperview()
                 self.shapeSheet = nil
@@ -1650,8 +1679,63 @@ public final class BotsFolderStoreNode: ASDisplayNode, UIScrollViewDelegate, UIG
     }
 }
 
+private final class BotsHomeTileBorderView: UIView {
+    var radius: CGFloat = 15
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.isUserInteractionEnabled = false
+        self.backgroundColor = .clear
+        self.isOpaque = false
+        self.contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ rect: CGRect) {
+        let scale = max(UIScreen.main.scale, 1)
+        let line = 1 / scale
+        let path = UIBezierPath(roundedRect: self.bounds.insetBy(dx: line / 2, dy: line / 2), cornerRadius: max(0, self.radius - line / 2))
+        UIColor.white.withAlphaComponent(0.55).setStroke()
+        path.lineWidth = line
+        path.stroke()
+    }
+}
+
+private final class BotsHomeSlotView: UIView {
+    var hot = false {
+        didSet { self.setNeedsDisplay() }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.isUserInteractionEnabled = false
+        self.backgroundColor = .clear
+        self.isOpaque = false
+        self.contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ rect: CGRect) {
+        let scale = max(UIScreen.main.scale, 1)
+        let line = (self.hot ? 2 : 1) / scale
+        let side: CGFloat = 60
+        let originX = (((self.bounds.width - side) / 2) * scale).rounded() / scale
+        let tile = CGRect(x: originX, y: 4, width: side, height: side)
+        let radius = floor(side * 0.25)
+        let path = UIBezierPath(roundedRect: tile.insetBy(dx: line / 2, dy: line / 2), cornerRadius: max(0, radius - line / 2))
+        UIColor.white.withAlphaComponent(self.hot ? 0.28 : 0.16).setFill()
+        path.fill()
+        UIColor.white.withAlphaComponent(self.hot ? 0.95 : 0.7).setStroke()
+        path.lineWidth = line
+        path.stroke()
+    }
+}
+
 private final class BotsFolderPlateView: UIView {
     private let plate = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let border = BotsHomeTileBorderView()
     private var icons: [UIView] = []
     private let titleLabel = UILabel()
     private let badge = UILabel()
@@ -1668,9 +1752,10 @@ private final class BotsFolderPlateView: UIView {
         super.init(frame: frame)
         self.clipsToBounds = false
         self.plate.clipsToBounds = true
-        self.plate.layer.cornerRadius = 18
-        self.plate.layer.cornerCurve = .continuous
+        self.plate.layer.cornerRadius = 16
+        self.plate.layer.cornerCurve = .circular
         self.addSubview(self.plate)
+        self.addSubview(self.border)
         self.titleLabel.font = UIFont.systemFont(ofSize: 11)
         self.titleLabel.textAlignment = .center
         self.titleLabel.lineBreakMode = .byTruncatingTail
@@ -1697,7 +1782,7 @@ private final class BotsFolderPlateView: UIView {
         self.configuredPresentation = presentationData
         self.preview = preview
         self.shape = shape
-        self.form = form
+        self.form = "square"
         self.fresh = fresh
         self.unread = unread
         self.titleLabel.text = title
@@ -1728,7 +1813,12 @@ private final class BotsFolderPlateView: UIView {
             plateRect = CGRect(x: floor((self.bounds.width - side) / 2), y: 4, width: side, height: side)
         }
         self.plate.frame = plateRect
-        self.plate.layer.cornerRadius = self.shape == "compact" && self.form != "stack" ? 16 : 22
+        let radius: CGFloat = self.shape == "compact" && self.form != "stack" ? 16 : 22
+        self.plate.layer.cornerRadius = radius
+        self.plate.layer.cornerCurve = .circular
+        self.border.frame = plateRect
+        self.border.radius = radius
+        self.border.setNeedsDisplay()
         self.icons.forEach { $0.removeFromSuperview() }
         self.icons.removeAll()
         let limit = self.form == "stack" ? 4 : (self.shape == "large" ? 7 : 9)
@@ -1788,6 +1878,7 @@ private final class BotsFolderPlateView: UIView {
             self.badge.layer.cornerRadius = 9
         }
         self.minus.frame = CGRect(x: plateRect.minX - 4, y: plateRect.minY - 4, width: 16, height: 16)
+        self.bringSubviewToFront(self.border)
         self.bringSubviewToFront(self.minus)
         self.bringSubviewToFront(self.badge)
     }
@@ -1809,6 +1900,7 @@ private final class BotsFolderPlateView: UIView {
 private final class BotsFolderIconView: UIView {
     private(set) var peer: EnginePeer?
     private let avatar = AvatarNode(font: avatarPlaceholderFont(size: 20))
+    private let border = BotsHomeTileBorderView()
     private let title = UILabel()
     private let badge = UILabel()
     private let minus = UIView()
@@ -1822,6 +1914,7 @@ private final class BotsFolderIconView: UIView {
         super.init(frame: frame)
         self.clipsToBounds = false
         self.addSubview(self.avatar.view)
+        self.addSubview(self.border)
         self.title.font = UIFont.systemFont(ofSize: 11)
         self.title.textAlignment = .center
         self.title.lineBreakMode = .byTruncatingTail
@@ -1863,8 +1956,13 @@ private final class BotsFolderIconView: UIView {
         super.layoutSubviews()
         guard let peer = self.peer, let context = self.configuredContext, let presentationData = self.configuredPresentation else { return }
         let side = min(60, max(28, self.bounds.width - 8))
-        self.avatar.frame = CGRect(x: floor((self.bounds.width - side) / 2), y: 4, width: side, height: side)
+        let scale = UIScreen.main.scale
+        let originX = (((self.bounds.width - side) / 2) * scale).rounded() / scale
+        self.avatar.frame = CGRect(x: originX, y: 4, width: side, height: side)
         self.avatar.setPeer(context: context, theme: presentationData.theme, peer: peer, emptyColor: presentationData.theme.list.mediaPlaceholderColor, clipStyle: .roundedRect, synchronousLoad: false, displayDimensions: CGSize(width: side, height: side))
+        self.border.frame = self.avatar.frame
+        self.border.radius = floor(side * 0.25)
+        self.border.setNeedsDisplay()
         self.title.frame = CGRect(x: 2, y: self.avatar.frame.maxY + 3, width: self.bounds.width - 4, height: 16)
         if self.unread <= 0 && self.fresh {
             self.badge.frame = CGRect(x: self.avatar.frame.maxX - 8, y: self.avatar.frame.minY - 2, width: 10, height: 10)
@@ -1875,6 +1973,7 @@ private final class BotsFolderIconView: UIView {
             self.badge.layer.cornerRadius = 9
         }
         self.minus.frame = CGRect(x: self.avatar.frame.minX - 5, y: self.avatar.frame.minY - 5, width: 16, height: 16)
+        self.bringSubviewToFront(self.border)
         self.bringSubviewToFront(self.minus)
         self.bringSubviewToFront(self.badge)
     }
@@ -1918,7 +2017,6 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
     private var shape = "compact"
     private var form = "square"
     private var shapeButtons: [UIButton] = []
-    private var formButtons: [UIButton] = []
     private var previewPeers: [EnginePeer] = []
     private var context: AccountContext?
     private var presentationData: PresentationData?
@@ -1953,7 +2051,7 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
         self.presentationData = presentationData
         self.previewPeers = preview
         self.shape = shape
-        self.form = form
+        self.form = "square"
         self.onCancel = onCancel
         self.onDone = onDone
         self.onDelete = onDelete
@@ -1969,7 +2067,7 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         self.dim.frame = self.bounds
-        let height = min(self.bounds.height - 40, 560)
+        let height = min(self.bounds.height - 40, 500)
         self.card.frame = CGRect(x: 0, y: self.bounds.height - height, width: self.bounds.width, height: height)
         self.nameField.frame = CGRect(x: 16, y: 56, width: self.bounds.width - 32, height: 40)
         self.preview.frame = CGRect(x: 16, y: 108, width: self.bounds.width - 32, height: 180)
@@ -1977,11 +2075,7 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
         for (index, button) in self.shapeButtons.enumerated() {
             button.frame = CGRect(x: 16 + CGFloat(index) * (buttonWidth + 8), y: 300, width: buttonWidth, height: 44)
         }
-        let formWidth = (self.bounds.width - 40) / 2
-        for (index, button) in self.formButtons.enumerated() {
-            button.frame = CGRect(x: 16 + CGFloat(index) * (formWidth + 8), y: 360, width: formWidth, height: 40)
-        }
-        self.deleteButton.frame = CGRect(x: 16, y: 416, width: self.bounds.width - 32, height: 36)
+        self.deleteButton.frame = CGRect(x: 16, y: 360, width: self.bounds.width - 32, height: 36)
         self.card.viewWithTag(91)?.frame = CGRect(x: 8, y: 8, width: 44, height: 36)
         self.card.viewWithTag(92)?.frame = CGRect(x: self.bounds.width - 52, y: 8, width: 44, height: 36)
         self.card.viewWithTag(93)?.frame = CGRect(x: 56, y: 8, width: self.bounds.width - 112, height: 36)
@@ -1989,9 +2083,7 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
 
     private func rebuildChoices() {
         self.shapeButtons.forEach { $0.removeFromSuperview() }
-        self.formButtons.forEach { $0.removeFromSuperview() }
         self.shapeButtons.removeAll()
-        self.formButtons.removeAll()
         let shapes = [("compact", BotsFolderStrings.sizeRegular), ("large", BotsFolderStrings.sizeLarge), ("xxl", "XXL")]
         for (id, title) in shapes {
             let button = UIButton(type: .system)
@@ -2000,15 +2092,6 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
             button.addTarget(self, action: #selector(self.chooseShape(_:)), for: .touchUpInside)
             self.card.addSubview(button)
             self.shapeButtons.append(button)
-        }
-        let forms = [("square", BotsFolderStrings.formSquare), ("stack", BotsFolderStrings.formPlate)]
-        for (id, title) in forms {
-            let button = UIButton(type: .system)
-            button.setTitle(title, for: .normal)
-            button.accessibilityIdentifier = id
-            button.addTarget(self, action: #selector(self.chooseForm(_:)), for: .touchUpInside)
-            self.card.addSubview(button)
-            self.formButtons.append(button)
         }
         let cancel = UIButton(type: .system)
         cancel.setTitle("✕", for: .normal)
@@ -2039,14 +2122,10 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
 
     private func refreshPreview() {
         guard let context = self.context, let presentationData = self.presentationData else { return }
-        self.preview.configure(context: context, presentationData: presentationData, title: self.nameField.text ?? "", preview: self.previewPeers, unread: 0, shape: self.shape, form: self.form, editing: false)
+        self.preview.configure(context: context, presentationData: presentationData, title: self.nameField.text ?? "", preview: self.previewPeers, unread: 0, shape: self.shape, form: "square", editing: false)
         for button in self.shapeButtons {
             let id = button.tag == 0 ? "compact" : button.tag == 1 ? "large" : "xxl"
             button.tintColor = id == self.shape ? UIColor.systemBlue : presentationData.theme.list.itemPrimaryTextColor
-        }
-        for button in self.formButtons {
-            let on = button.accessibilityIdentifier == self.form
-            button.tintColor = on ? UIColor.systemBlue : presentationData.theme.list.itemPrimaryTextColor
         }
     }
 
@@ -2055,13 +2134,8 @@ private final class BotsFolderShapeSheet: UIView, UITextFieldDelegate {
         self.refreshPreview()
     }
 
-    @objc private func chooseForm(_ sender: UIButton) {
-        self.form = sender.accessibilityIdentifier ?? "square"
-        self.refreshPreview()
-    }
-
     @objc private func cancel() { self.onCancel?() }
-    @objc private func done() { self.onDone?(self.nameField.text ?? "", self.shape, self.form) }
+    @objc private func done() { self.onDone?(self.nameField.text ?? "", self.shape, "square") }
     @objc private func deleteFolder() { self.onDelete?() }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {

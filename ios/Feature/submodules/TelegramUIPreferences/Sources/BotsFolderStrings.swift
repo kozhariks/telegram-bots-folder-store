@@ -1,11 +1,11 @@
 import Foundation
 
-/// Strings added by the Mini App home screen. Follows the Telegram language: Russian or English.
+/// Strings added by the Mini App home screen. Follows the Telegram language.
 public enum BotsFolderStrings {
     public static var languageCode: String = Locale.preferredLanguages.first ?? "en"
 
     public static var russian: Bool {
-        return languageCode.lowercased().hasPrefix("ru")
+        return normalizedLanguage(languageCode) == "ru"
     }
 
     public static func update(languageCode: String) {
@@ -15,8 +15,69 @@ public enum BotsFolderStrings {
         }
     }
 
+    public static func normalizedLanguage(_ raw: String) -> String {
+        let code = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "_", with: "-")
+        if code.hasPrefix("zh-hant") || code.hasPrefix("zh-tw") || code.hasPrefix("zh-hk") || code.hasPrefix("zh-mo") {
+            return "zh-hant"
+        }
+        if code.hasPrefix("zh") {
+            return "zh-hans"
+        }
+        if code.hasPrefix("pt") {
+            return "pt"
+        }
+        if code.hasPrefix("nb") || code == "no" || code.hasPrefix("no-") {
+            return "nb"
+        }
+        if code == "in" || code.hasPrefix("id") {
+            return "id"
+        }
+        if code == "tl" || code.hasPrefix("fil") {
+            return "fil"
+        }
+        if code.hasPrefix("iw") || code.hasPrefix("he") {
+            return "he"
+        }
+        if let dash = code.firstIndex(of: "-") {
+            return String(code[..<dash])
+        }
+        return code.isEmpty ? "en" : code
+    }
+
     public static func t(_ english: String, _ russian: String) -> String {
-        return self.russian ? russian : english
+        let code = normalizedLanguage(languageCode)
+        if code == "ru" {
+            return russian
+        }
+        if let translated = BotsFolderTranslations.lookup(english, language: code) {
+            return translated
+        }
+        return english
+    }
+
+    public static func isBuiltInGroupTitle(_ id: String, _ title: String) -> Bool {
+        if title.caseInsensitiveCompare(id) == .orderedSame {
+            return true
+        }
+        if title.caseInsensitiveCompare(groupTitle(id)) == .orderedSame {
+            return true
+        }
+        let russian: String
+        switch id {
+        case "shopping": russian = "Покупки"
+        case "games": russian = "Игры"
+        case "finance": russian = "Финансы"
+        case "services": russian = "Сервисы"
+        case "media": russian = "Медиа"
+        case "utilities": russian = "Утилиты"
+        case "other": russian = "Другое"
+        case "new": russian = "Новые"
+        default: russian = "Папка"
+        }
+        if title.caseInsensitiveCompare(russian) == .orderedSame {
+            return true
+        }
+        return BotsFolderTranslations.groupTitles(for: id).contains { $0.caseInsensitiveCompare(title) == .orderedSame }
     }
 
     public static var settings: String { t("Settings", "Настройки") }

@@ -160,9 +160,7 @@ enum BotsFolderStoreCatalog {
     }
 
     private static func isBuiltInTitle(_ groupId: String, _ title: String) -> Bool {
-        let localized = BotsFolderStrings.groupTitle(groupId)
-        let builtIn = ["Other", "Shopping", "Games", "Finance", "Services", "Media", "Utilities", "New", "Другое", "Покупки", "Игры", "Финансы", "Сервисы", "Медиа", "Утилиты", "Новые"]
-        return title == localized || title.caseInsensitiveCompare(groupId) == .orderedSame || builtIn.contains(where: { $0.caseInsensitiveCompare(title) == .orderedSame })
+        return BotsFolderStrings.isBuiltInGroupTitle(groupId, title)
     }
 
     static func setTitle(_ groupId: String, title: String, state: inout State) {
@@ -183,7 +181,7 @@ enum BotsFolderStoreCatalog {
     }
 
     static func form(for groupId: String, state: State) -> String {
-        return state.forms[groupId] == "stack" ? "stack" : "square"
+        return "square"
     }
 
     static func span(for groupId: String, state: State) -> Int {
